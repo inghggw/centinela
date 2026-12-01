@@ -1,0 +1,20 @@
+identidad.local.json
+local.conf
+ambitos/*.json
+NOTAS-OPERATIVAS.md
+# Datos de contacto de terceros y libro de envíos: internos, nunca se publican.
+destinatarios.local.json
+distribucion.jsonl
+salida/
+radicados.json
+__pycache__/
+*.pyc
+*-limpio.*
+borrador*
+.env
+.env.local
+.netrc
+credentials.json
+id_rsa*
+id_ed25519*
+*.pem

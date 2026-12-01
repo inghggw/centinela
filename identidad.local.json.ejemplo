@@ -1,0 +1,34 @@
+{
+  "_que_es": "Cadenas que NUNCA deben aparecer en un archivo que vayas a enviar. anonimizar.py y revisar-escrito.py las leen de identidad.local.json (copia este archivo con ese nombre y edítalo).",
+  "_por_que_separado": "Antes estos valores iban escritos en los ejemplos de anonimizar.py y de la plantilla 04. Es decir: el kit para no dejar rastro llevaba dentro el nombre que se quería ocultar, y bastaba leer el repositorio para saber a quién protege. El archivo real se llama identidad.local.json y está en .gitignore; este .ejemplo sí se puede versionar porque no dice nada de nadie.",
+
+  "identificadores": [
+    "NOMBRE COMPLETO",
+    "APELLIDO",
+    "usuario-del-sistema",
+    "correo@dominio.com",
+    "dominio-propio.com",
+    "NUMERO DE CEDULA",
+    "NUMERO DE TELEFONO",
+    "NIT DE LA EMPRESA",
+    "NOMBRE DE LA EMPRESA"
+  ],
+
+  "huellas_de_metodo": [
+    "centinela",
+    "detector",
+    "C01", "C03", "C04", "C05", "C06", "C10",
+    "socrata",
+    "SoQL",
+    "expediente tecnico",
+    "sha256",
+    "watchdiff",
+    "openclaw",
+    "script",
+    "cron",
+    "dataset p6dx",
+    "jbjy-vk9h"
+  ],
+
+  "_nota_huellas": "Las huellas de método no te identifican por nombre, pero reducen el universo de autores posibles a quien tenga esa caja de herramientas. Un escrito que menciona 'el detector C04' lo pudo escribir una sola persona. La denuncia debe citar el dataset por su nombre público y nada más."
+}

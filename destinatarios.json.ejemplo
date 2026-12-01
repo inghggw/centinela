@@ -1,0 +1,129 @@
+{
+  "_lee_esto_primero": [
+    "Copia este archivo como destinatarios.local.json (está en .gitignore: contiene datos de",
+    "contacto y NUNCA debe publicarse). Viene a propósito sin una sola dirección de correo.",
+    "",
+    "Ninguna entrada funciona hasta que tú verifiques el canal y cambies 'base' de",
+    "'por_verificar' a una de las tres bases legítimas. distribuir.py rechaza el resto.",
+    "Esto no es burocracia: una dirección inventada o vieja hace que el proyecto se presente",
+    "con un rebote, y un correo personal sacado de un perfil es tratamiento de datos sin",
+    "autorización (Ley 1581 de 2012). Busca en la web del medio la página de contacto y usa",
+    "SOLO el canal que ellos publican para recibir información.",
+    "",
+    "bases válidas:",
+    "  canal_publicado     — el propio medio lo publica para recibir información",
+    "  directorio_oficial  — canal oficial de una entidad pública",
+    "  opt_in              — pidió expresamente recibirlo",
+    "",
+    "roles: exclusiva (uno solo por ciclo, exige 'cobertura') · aviso · autoridad"
+  ],
+
+  "firma": "[PENDIENTE: nombre y calidad de quien firma. Ver plantillas/07 — la recomendación\nes que firme la cara institucional (veeduría inscrita), no la persona que hizo el análisis.]",
+  "_notificaciones": "Dirección donde se reciben notificaciones. Sin esto un escrito a autoridad NO abre término: no hay a quién notificar, así que no corren los 10 días hábiles ni opera el silencio positivo (Ley 1755/2015 art. 14 num. 1 y art. 16 num. 3). Que sea el correo del rol institucional, no uno personal.",
+  "notificaciones": "",
+  "asunto": "Contratación pública en [DEPARTAMENTO] — hechos que ameritan verificación",
+
+  "destinatarios": [
+    {
+      "nombre": "Cuestión Pública",
+      "slug": "cuestion-publica",
+      "rol": "exclusiva",
+      "base": "por_verificar",
+      "canal": "",
+      "web": "https://cuestionpublica.com",
+      "cobertura": "[PENDIENTE: cita una investigación concreta suya sobre contratación y por qué este caso se parece. Sin esto el mensaje es un boletín de prensa y el script no lo prepara.]",
+      "nota": "Periodismo de datos e investigación. Usan metodologías replicables, que es justo lo que ofrece este proyecto.",
+      "activo": true
+    },
+    {
+      "nombre": "Consejo de Redacción",
+      "slug": "consejo-de-redaccion",
+      "rol": "aviso",
+      "base": "por_verificar",
+      "canal": "",
+      "web": "https://consejoderedaccion.org",
+      "nota": "Red nacional de periodistas de investigación. Más que publicar, distribuye el método y los datos a sus miembros en todo el país.",
+      "activo": true
+    },
+    {
+      "nombre": "La Liga Contra el Silencio",
+      "slug": "la-liga",
+      "rol": "aviso",
+      "base": "por_verificar",
+      "canal": "",
+      "web": "https://ligacontraelsilencio.com",
+      "nota": "Alianza de medios; cubre regiones con poca prensa propia.",
+      "activo": true
+    },
+    {
+      "nombre": "La Silla Vacía",
+      "slug": "la-silla-vacia",
+      "rol": "aviso",
+      "base": "por_verificar",
+      "canal": "",
+      "web": "https://lasillavacia.com",
+      "nota": "Tiene La Silla Paisa/regional y un canal de denuncias publicado.",
+      "activo": true
+    },
+    {
+      "nombre": "Medio local de [DEPARTAMENTO]",
+      "slug": "medio-local",
+      "rol": "aviso",
+      "base": "por_verificar",
+      "canal": "",
+      "web": "",
+      "nota": "La prensa local es la que de verdad le duele a una alcaldía. Identifica dos o tres de tu ciudad y verifica sus canales. Aquí es donde hay que pensar en seguridad personal: un medio local pequeño puede no saber proteger una fuente. Ver plantillas/07.",
+      "activo": false
+    },
+
+    {
+      "nombre": "Contraloría Departamental de [DEPARTAMENTO]",
+      "slug": "contraloria-departamental",
+      "rol": "autoridad",
+      "base": "por_verificar",
+      "canal": "",
+      "tratamiento": "Señores\nCONTRALORÍA DEPARTAMENTAL DE [DEPARTAMENTO]\n[CIUDAD], [DEPARTAMENTO]",
+      "nota": "Competencia sobre los recursos del departamento y de sus municipios. Verifica en su web el canal de denuncias y la dirección de notificación judicial.",
+      "activo": true
+    },
+    {
+      "nombre": "Personería Municipal de [MUNICIPIO]",
+      "slug": "personeria-municipal",
+      "rol": "autoridad",
+      "base": "por_verificar",
+      "canal": "",
+      "tratamiento": "Señores\nPERSONERÍA MUNICIPAL DE [MUNICIPIO]\n[CIUDAD], [DEPARTAMENTO]",
+      "nota": "Es también donde se inscriben las veedurías ciudadanas de la Ley 850 de 2003. Doble utilidad: recibe la denuncia y es la puerta para constituir la cara institucional.",
+      "activo": true
+    },
+    {
+      "nombre": "Procuraduría Regional de [DEPARTAMENTO]",
+      "slug": "procuraduria-regional",
+      "rol": "autoridad",
+      "base": "por_verificar",
+      "canal": "",
+      "tratamiento": "Señores\nPROCURADURÍA REGIONAL DE [DEPARTAMENTO]\n[CIUDAD], [DEPARTAMENTO]",
+      "nota": "Vía disciplinaria contra el funcionario, distinta de la fiscal. Un mismo hecho puede ir a las dos.",
+      "activo": false
+    },
+    {
+      "nombre": "Agencia Nacional de Contratación — Colombia Compra Eficiente",
+      "slug": "colombia-compra",
+      "rol": "autoridad",
+      "base": "por_verificar",
+      "canal": "",
+      "tratamiento": "Señores\nAGENCIA NACIONAL DE CONTRATACIÓN PÚBLICA\nCOLOMBIA COMPRA EFICIENTE\nBogotá D.C.",
+      "nota": "No sanciona, pero administra SECOP y puede requerir correcciones de reporte. Útil cuando el problema es que la entidad reportó mal o no reportó.",
+      "activo": false
+    },
+    {
+      "nombre": "Veeduría ciudadana [PENDIENTE]",
+      "slug": "veeduria-aliada",
+      "rol": "autoridad",
+      "base": "por_verificar",
+      "canal": "",
+      "nota": "La pieza que falta y la que más protege: una veeduría YA inscrita que adopte el proyecto. Deja de haber un individuo al que apuntar, y vuelve el reloj jurídico (tutela, insistencia, silencio positivo) que el anonimato quita. Búscala en la personería de tu municipio antes del primer boletín.",
+      "activo": false
+    }
+  ]
+}

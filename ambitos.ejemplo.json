@@ -1,0 +1,31 @@
+{
+  "_que_es": "Ámbito de vigilancia: qué se mira y con qué umbrales. Copiar a ambitos/ con el nombre que quieras y editar. La carpeta ambitos/ está en .gitignore porque el ámbito dice qué auditas, desde cuándo y con qué sensibilidad; eso describe al operador, no al proyecto.",
+
+  "nombre": "NOMBRE LEGIBLE — vigencia AAAA",
+  "slug": "slug-sin-espacios",
+  "desde": "AAAA-01-01T00:00:00",
+  "hasta": "AAAA-12-31T23:59:59",
+
+  "filtro_ambito": "departamento='NOMBRE DEL DEPARTAMENTO'",
+  "filtro_ambito_procesos": "departamento_entidad='NOMBRE DEL DEPARTAMENTO'",
+
+  "umbral_concentracion": 2000000000,
+  "umbral_contrato": 50000000,
+  "umbral_proceso": 100000000,
+  "dias_habiles_minimos_oferta": 4,
+
+  "limite": 60,
+  "enriquecer_top": 12,
+
+  "excluir_nits": [],
+
+  "_notas": [
+    "filtro_ambito aplica a jbjy-vk9h (contratos), que usa 'departamento'.",
+    "filtro_ambito_procesos aplica a p6dx-8zbt (procesos), que usa 'departamento_entidad'.",
+    "Para vigilar una sola entidad: filtro_ambito = \"nit_entidad='NIT'\".",
+    "dias_habiles_minimos_oferta=4 es un criterio propio, no un plazo legal: los mínimos por modalidad están en el Decreto 1082 de 2015 y hay que verificarlos antes de alegar incumplimiento.",
+    "limite alto devuelve más filas pero el informe avisa cuando un detector llegó justo al tope, que significa que hay más casos de los que se ven."
+  ],
+
+  "_excluir_nits": "LEE ESTO ANTES DE LA PRIMERA CORRIDA. Aquí van los NIT de toda entidad con la que tengas relación contractual, presente o pasada, y los de entidades donde trabaje alguien cercano. Denunciar a una entidad de la que eres contratista es el error más caro: te deja como el sospechoso evidente aunque el escrito sea anónimo, pone en juego tu ingreso, y es un conflicto de interés que sirve para desacreditar la denuncia entera. Llénalo ahora, no cuando tengas el hallazgo delante: ahí se decide mal. Ver plantillas/04-via-anonima.md."
+}

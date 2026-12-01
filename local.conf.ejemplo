@@ -1,0 +1,21 @@
+# Valores del operador. Copiar como local.conf y editar.
+#
+#   cp local.conf.ejemplo local.conf
+#
+# Por qué existe este archivo: antes estos valores iban escritos dentro de
+# cron-escaneo.sh y cron-seguimiento.sh, que SÍ se versionan. Un identificador
+# de Telegram y un dominio propio en un script publicado señalan al autor sin
+# ningún esfuerzo —no hay que descifrar nada, basta leer el repositorio—, y es
+# el mismo error que ya se cometió una vez con el committer de git.
+#
+# local.conf está en .gitignore. Este .ejemplo sí se versiona porque no dice
+# nada de nadie. Si algún día se publica el repo, lo que viaja es este.
+
+# A dónde llegan los avisos. Identificador de chat y, si aplica, del tema.
+TARGET=000000000
+THREAD=
+
+# Tablero web privado. Dejar TABLERO vacío para no generarlo.
+# La URL solo se usa para escribirla en el aviso; si se deja vacía, no aparece.
+TABLERO=
+TABLERO_URL=
