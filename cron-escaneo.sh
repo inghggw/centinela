@@ -15,6 +15,7 @@ TARGET=${TARGET:-}
 THREAD=${THREAD:-}
 TABLERO=${TABLERO:-}
 TABLERO_URL=${TABLERO_URL:-}
+export CENTINELA_UA="${CENTINELA_UA:-}"
 
 if [ -z "$TARGET" ]; then
   echo "$(date -Is) falta TARGET en local.conf; no hay a donde avisar" >&2

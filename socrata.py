@@ -7,13 +7,33 @@ sin la consulta y la fecha, una fila suelta no prueba nada.
 """
 import hashlib
 import json
+import os
 import time
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 
 DOMAIN = "https://www.datos.gov.co/resource/"
-UA = "centinela-publico/1.0 (vigilancia ciudadana de contratacion)"
+
+# El User-Agent por omisión es genérico a propósito.
+#
+# Un UA propio del estilo "centinela/1.0" se siente correcto —anuncia quién
+# consulta— pero es un identificador único que queda en el registro del
+# servidor junto a la IP de origen. Si el proyecto se publica con ese mismo
+# nombre, el UA enlaza el nombre público con la IP que hizo las consultas, y
+# de ahí con quien paga esa IP. Es una cadena de atribución completa que arma
+# el propio autor y que no cuesta nada evitar.
+#
+# Quien opere con cara institucional —una veeduría— sí quiere identificarse:
+# para eso está CENTINELA_UA en local.conf. Esto no elude ningún control: la
+# API es pública, anónima y sin registro.
+UA_GENERICO = (
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
+    "Chrome/140.0 Safari/537.36"
+)
+# .strip() y el `or`: la variable exportada vacía desde local.conf llega como
+# cadena vacía, no como ausente, y sin esto se enviaría un User-Agent vacío.
+UA = os.environ.get("CENTINELA_UA", "").strip() or UA_GENERICO
 
 
 def build_url(dataset: str, params: dict) -> str:

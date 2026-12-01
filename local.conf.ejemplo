@@ -19,3 +19,11 @@ THREAD=
 # La URL solo se usa para escribirla en el aviso; si se deja vacía, no aparece.
 TABLERO=
 TABLERO_URL=
+
+# User-Agent de las consultas a datos.gov.co.
+# Vacío o ausente = genérico, que es lo correcto si operas sin dar la cara:
+# un UA propio queda en el registro del servidor junto a tu IP y enlaza el
+# nombre público del proyecto con la máquina que consulta.
+# Con cara institucional sí conviene identificarse, p. ej.:
+#   CENTINELA_UA="veeduria-NOMBRE/1.0 (vigilancia ciudadana de contratacion)"
+CENTINELA_UA=
