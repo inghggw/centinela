@@ -134,6 +134,28 @@ Ver [`plantillas/07-presion-publica-sin-exponerse.md`](plantillas/07-presion-pub
 lo que provoca represalias no es ser autor de una herramienta, es ser autor de una acusación, y eso
 hace que los roles sean separables.
 
+**Alertas de riesgo, no hallazgos.** Un riesgo es la posibilidad de que algo ocurra, no el hecho
+de que haya ocurrido — es el mismo marco que la Ley 1474 de 2011 (art. 73) le impone a las
+entidades para sus propios mapas de riesgos de corrupción. De ahí salen tres reglas de redacción
+del boletín:
+
+- **La etiqueta de cada alerta nombra lo observable, no la conclusión.** El catálogo llama a C04
+  «posible fraccionamiento para eludir la modalidad competitiva», que es una hipótesis de trabajo
+  correcta para quien ya decidió investigar. Al lado del nombre de una alcaldía, en una página
+  abierta, esa frase es una imputación. En público sale como «varios contratos de mínima cuantía
+  con el mismo proveedor en poco tiempo». El mapa está en `NOMBRE_PUBLICO`, dentro de
+  `boletin.py` porque es la capa de publicación, y **falla cerrado**: un detector sin etiqueta
+  traducida sale como «patrón señalado por el barrido automático» y avisa por stderr, nunca con
+  su nombre interno.
+- **El porqué va en un glosario al final, nunca pegado a un nombre.** La sección «Qué significa
+  cada alerta» describe el patrón: por qué preocupa, con qué frecuencia tiene explicación
+  legítima y **qué documento la confirma o la descarta**. Describe al patrón, no a la entidad.
+  Pegado al nombre deja de ser método y pasa a ser señalamiento.
+- **La norma penal o disciplinaria no se publica.** Sirve para decidir dónde se radica una
+  denuncia y por eso se queda en el informe de trabajo. Impresa junto a un tipo de alerta, un
+  artículo del Código Penal se recorta y se cita al lado del nombre de una entidad. Tampoco salen
+  severidades ni códigos de detector.
+
 **Nunca sale el nombre de una persona natural.** Ni en el boletín, ni en el JSON del feed, ni en
 el comando que reproduce el punto —donde iría como cédula dentro de `documento_proveedor`—. La
 lista blanca `CAMPOS` controla *qué campo* sale, no *de quién*, y el nombre del proveedor viene

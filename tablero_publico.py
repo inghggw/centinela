@@ -95,7 +95,7 @@ PAGINA = """<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="{robots}">
 <meta name="referrer" content="no-referrer">
-<meta name="description" content="Seguimiento a la contratación pública a partir de los datos abiertos del SECOP. Hechos verificables con la consulta que los reproduce; no afirma irregularidad.">
+<meta name="description" content="Alertas de riesgo en la contratación pública, a partir de los datos abiertos del SECOP. Un riesgo es la posibilidad de que algo ocurra, no el hecho de que haya ocurrido: ninguna alerta afirma irregularidad.">
 <title>{titulo}</title>
 <style>{css}</style>
 </head>
@@ -225,7 +225,8 @@ def main():
     ap.add_argument("--salida", default=None,
                     help="carpeta salida/<slug>; por omisión, la única que haya")
     ap.add_argument("--destino", required=True)
-    ap.add_argument("--titulo", default="Contratación pública en el Tolima")
+    ap.add_argument("--titulo",
+                    default="Alertas de riesgo en la contratación pública del Tolima")
     ap.add_argument("--repo", default=os.environ.get("REPO_PUBLICO", "").strip() or None)
     ap.add_argument("--contacto", default=os.environ.get("CONTACTO_PUBLICO", "").strip(),
                     help="correo para derecho de réplica; sin él no se ofrece corrección")

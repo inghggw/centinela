@@ -73,23 +73,31 @@ CAMPOS = [
 
 ENCABEZADO = """# {titulo}
 
-**{fecha}** · Boletín de seguimiento a la contratación pública
+**{fecha}** · Barrido automático sobre los datos abiertos del SECOP
 
-Todos los datos de este boletín provienen del portal oficial de datos abiertos del Estado
-colombiano, **datos.gov.co**, de los conjuntos *SECOP II — Procesos de Contratación*
-(`p6dx-8zbt`) y *SECOP II — Contratos Electrónicos* (`jbjy-vk9h`). Son de consulta libre, sin
-registro y sin clave. Cada punto trae la consulta exacta que lo reproduce.
+Todos los datos provienen del portal oficial de datos abiertos del Estado colombiano,
+**datos.gov.co**, de los conjuntos *SECOP II — Procesos de Contratación* (`p6dx-8zbt`) y
+*SECOP II — Contratos Electrónicos* (`jbjy-vk9h`). Son de consulta libre, sin registro y sin
+clave. Cada alerta trae la consulta exacta que la reproduce.
 
-> **Qué afirma este boletín y qué no.** Cada punto describe **hechos publicados por la propia
-> entidad contratante**. Ninguno afirma que exista una irregularidad, un delito ni
-> responsabilidad de persona alguna. Las situaciones que se describen pueden tener explicaciones
-> legítimas, y varias de ellas la tienen. Lo único que se afirma es que **la combinación de
-> hechos descrita amerita verificación por parte de las autoridades competentes**, y se publica
-> para que esa verificación pueda ocurrir mientras todavía sirve de algo.
+> **Qué es una alerta de riesgo y qué no es.** Un riesgo es la **posibilidad** de que algo
+> ocurra. No es el hecho de que haya ocurrido. Las entidades públicas colombianas están
+> obligadas por la Ley 1474 de 2011 (art. 73) a identificar y administrar sus propios riesgos de
+> corrupción: este documento usa esa misma idea desde afuera, sobre los datos que las entidades
+> ya publican.
 >
-> Si una entidad considera que un dato aquí publicado es incorrecto, el dato proviene de su
-> propio reporte a SECOP y puede corregirlo allí; la corrección se reflejará en la siguiente
-> consulta.
+> Cada alerta describe **hechos reportados por la propia entidad contratante a SECOP**, y
+> señala que esa combinación de hechos coincide con un patrón que, por experiencia, conviene
+> revisar. **Ninguna alerta afirma que exista una irregularidad, un delito, un detrimento ni
+> responsabilidad de persona alguna.** La mayoría de estos patrones tiene explicación legítima
+> y documentada: al final se indica, para cada tipo de alerta, con qué frecuencia esa
+> explicación inocente es la correcta y **qué documento concreto la confirma o la descarta**.
+>
+> Que una entidad aparezca aquí no la señala. Que no aparezca no la respalda: el barrido mira
+> patrones en datos, no expedientes.
+>
+> Si una entidad considera que un dato publicado es incorrecto, el dato proviene de su propio
+> reporte a SECOP y puede corregirlo allí; la corrección se reflejará en la siguiente consulta.
 
 ---
 """
@@ -97,18 +105,24 @@ registro y sin clave. Cada punto trae la consulta exacta que lo reproduce.
 CIERRE = """
 ---
 
-## Cómo verificar cualquier punto de este boletín
+## Cómo verificar cualquier alerta
 
-Cada punto trae su comando. No hace falta instalar nada más que Python 3:
+Una alerta sin verificar no sirve para decidir nada, y verificarla es barato. Cada una trae su
+comando. No hace falta instalar nada más que Python 3:
 
 ```bash
 git clone {repo} && cd centinela
 python3 -I socrata.py p6dx-8zbt "id_del_proceso='EL-ID-QUE-APARECE-ARRIBA'"
 ```
 
-La herramienta que produjo este boletín es software libre y el método está documentado. Si
-encuentras un error, o verificaste un punto y resultó que todo estaba en orden, **repórtalo**:
-un falso positivo documentado vale tanto como un hallazgo y mejora la herramienta para todos.
+Y el paso que de verdad resuelve: pedir a la entidad el documento que la sección anterior indica
+para ese tipo de alerta. Con ese documento la alerta se cierra —en un sentido o en el otro— y
+deja de ser una alerta.
+
+La herramienta que produjo este documento es software libre y el método está documentado. Si
+encuentras un error, o verificaste una alerta y resultó que todo estaba en orden, **repórtalo**:
+una alerta descartada con documentos vale tanto como una confirmada, y mejora la herramienta
+para todos.
 
 ## Qué puede hacer quien lea esto
 
@@ -213,6 +227,106 @@ def urgencia(d):
     return habiles_entre(hoy, cierre.date())
 
 
+# El nombre interno de un detector está escrito para quien ya decidió investigar:
+# puede nombrar la conclusión («fraccionamiento para eludir la modalidad
+# competitiva») o la intención, porque ahí eso es una hipótesis de trabajo. En
+# un documento público, impreso al lado del nombre de una entidad, la misma
+# frase es una imputación. La etiqueta pública nombra **lo observable**: el
+# patrón que se ve en los datos, sin el porqué. El porqué va en el glosario,
+# donde describe al patrón y no a nadie.
+#
+# Vive aquí y no en detectores.py porque esto es la capa de publicación: el
+# catálogo describe lo que se busca, este módulo decide cómo se dice en público.
+NOMBRE_PUBLICO = {
+    "Representante legal compartido por varios proveedores de la misma entidad":
+        "Un mismo representante legal en varios proveedores de la entidad",
+    "Concentración de contratación en un solo proveedor":
+        "Concentración de contratación en un solo proveedor",
+    "Posible fraccionamiento para eludir la modalidad competitiva":
+        "Varios contratos de mínima cuantía con el mismo proveedor en poco tiempo",
+    "Un solo oferente en proceso competitivo":
+        "Un solo oferente en un proceso competitivo",
+    "Plazo de presentación de ofertas anormalmente corto":
+        "Plazo corto para presentar ofertas",
+    "Fechas imposibles en el contrato":
+        "Fechas del contrato inconsistentes entre sí",
+}
+
+NOMBRE_PUBLICO_GENERICO = "Patrón señalado por el barrido automático"
+
+
+def nombre_publico(nombre):
+    """Etiqueta publicable de un tipo de alerta.
+
+    Falla cerrado como el filtro de personas naturales: un detector nuevo que
+    nadie tradujo sale con la etiqueta genérica, no con su nombre interno. Un
+    nombre interno que se cuela a una página abierta no se puede despublicar.
+    """
+    nombre = str(nombre or "").strip()
+    if not nombre:
+        return NOMBRE_PUBLICO_GENERICO
+    if nombre not in NOMBRE_PUBLICO:
+        print(f"aviso: el detector «{nombre}» no tiene etiqueta pública en "
+              f"NOMBRE_PUBLICO; sale como «{NOMBRE_PUBLICO_GENERICO}»", file=sys.stderr)
+        return NOMBRE_PUBLICO_GENERICO
+    return NOMBRE_PUBLICO[nombre]
+
+
+def ficha_riesgo(h):
+    """Lo que se puede decir en público *del patrón*, no de quien aparece bajo él.
+
+    Deja fuera tres cosas del expediente a propósito:
+
+    - La **severidad**, que es una valoración propia y en una página abierta se
+      lee como calificación de la entidad.
+    - El **código del detector**, que es jerga interna y no le dice nada a quien
+      va a verificar.
+    - La **norma penal o disciplinaria aplicable si se confirma**. Es útil para
+      decidir dónde se radica una denuncia y por eso se queda en el informe de
+      trabajo. Impresa junto a un tipo de alerta, un artículo del Código Penal
+      se recorta y se cita al lado del nombre de una entidad, y ahí la alerta ya
+      dejó de ser una alerta.
+
+    Lo que sí sale es lo que permite resolverla: por qué el patrón preocupa, con
+    qué frecuencia la explicación es inocente, qué documento la confirma o la
+    descarta y quién tiene competencia para pedirlo.
+    """
+    return {
+        "por_que": h.get("hipotesis", ""),
+        "falsos_positivos": h.get("falsos_positivos", ""),
+        "que_pedir": h.get("que_pedir", ""),
+        "competente": h.get("competente", ""),
+    }
+
+
+def glosario(exps):
+    """Las fichas de los tipos de riesgo presentes, en orden de aparición."""
+    fichas = {}
+    for h in exps:
+        for nombre in h.get("riesgos", []):
+            if nombre not in fichas and nombre in h.get("riesgos_ficha", {}):
+                fichas[nombre] = h["riesgos_ficha"][nombre]
+    if not fichas:
+        return ""
+
+    L = ["## Qué significa cada alerta\n",
+         "Esta sección describe **los patrones**, no a las entidades que aparecen arriba. "
+         "Para cada tipo de alerta: por qué preocupa, con qué frecuencia resulta tener una "
+         "explicación legítima, y **el documento concreto que la confirma o la descarta**. "
+         "Ese documento es público y cualquiera puede pedirlo.\n"]
+    for nombre, f in fichas.items():
+        L.append(f"### {nombre}\n")
+        if f.get("por_que"):
+            L.append(f"**Por qué es un riesgo.** {f['por_que']}\n")
+        if f.get("falsos_positivos"):
+            L.append(f"**Con qué frecuencia hay explicación legítima.** {f['falsos_positivos']}\n")
+        if f.get("que_pedir"):
+            L.append(f"**Qué documento lo resuelve.** {f['que_pedir']}\n")
+        if f.get("competente"):
+            L.append(f"**Quién puede exigirlo.** {f['competente']}\n")
+    return "\n".join(L)
+
+
 def cargar(ruta_salida, excluir):
     """Carga los expedientes y **fusiona los que hablan del mismo proceso**.
 
@@ -222,6 +336,12 @@ def cargar(ruta_salida, excluir):
     «1 oferta recibida» y pierde «3 días hábiles para ofertar», que es justamente
     el dato que hace que la combinación importe. Separados, los dos indicios
     parecen rutina; juntos, no.
+
+    Cada punto se queda además con **los tipos de riesgo que lo señalaron** y su
+    ficha: por qué el patrón es un riesgo, con qué frecuencia tiene explicación
+    inocente y qué documento lo resuelve. Esa ficha describe el patrón, nunca a
+    la entidad, y por eso se publica al final en un glosario y no pegada al
+    nombre de nadie: pegada al nombre deja de ser método y pasa a ser señalamiento.
     """
     por_clave = {}
     for p in sorted(glob.glob(os.path.join(ruta_salida, "expedientes", "*.json"))):
@@ -232,6 +352,10 @@ def cargar(ruta_salida, excluir):
         d = h.get("datos", {})
         if str(d.get("nit_entidad")) in excluir:
             continue
+
+        etiqueta = nombre_publico(h.get("nombre"))
+        h["riesgos"] = [etiqueta]
+        h["riesgos_ficha"] = {etiqueta: ficha_riesgo(h)}
 
         clave = (d.get("id_del_proceso")
                  or d.get("referencia_del_contrato")
@@ -247,6 +371,10 @@ def cargar(ruta_salida, excluir):
         fusion = dict(d)
         fusion.update(otro["datos"])
         otro["datos"] = fusion
+        for nombre in h.get("riesgos", []):
+            if nombre not in otro["riesgos"]:
+                otro["riesgos"].append(nombre)
+        otro["riesgos_ficha"].update(h.get("riesgos_ficha", {}))
         if h.get("nota", "").startswith("CRUCE") and not otro.get("nota", "").startswith("CRUCE"):
             otro["nota"] = h["nota"]
     return list(por_clave.values())
@@ -319,6 +447,17 @@ def punto(h, repo):
     if isinstance(url, dict) and url.get("url"):
         L.append(f"- [Ver el proceso en SECOP]({url['url']})")
 
+    # El tipo de alerta va al final del punto y nombrado, no en código: dice qué
+    # mirar sin calificar a nadie, y manda al glosario, que es donde vive la
+    # tasa de falsos positivos y el documento que la resuelve.
+    riesgos = h.get("riesgos") or []
+    if riesgos:
+        etiqueta = "Alerta" if len(riesgos) == 1 else "Alertas que coinciden"
+        L.append(f"- **{etiqueta}:** {' + '.join(riesgos)}")
+        if len(riesgos) > 1:
+            L.append("- Dos patrones distintos coinciden sobre el mismo objeto. No prueba "
+                     "nada, pero es lo que conviene revisar primero.")
+
     cmd = reproducir(d)
     if cmd:
         L.append(f"- Reproducir: `{cmd}`")
@@ -350,6 +489,7 @@ def registro(h):
     return {
         "entidad": d.get("nombre_entidad") or d.get("entidad"),
         "nit_entidad": d.get("nit_entidad"),
+        "alertas": list(h.get("riesgos") or []),
         "referencia": (d.get("referencia_del_proceso") or d.get("referencia_del_contrato")
                        or d.get("id_del_proceso")),
         "id_del_proceso": d.get("id_del_proceso"),
@@ -365,7 +505,8 @@ def registro(h):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--salida", required=True, help="carpeta salida/<slug>")
-    ap.add_argument("--titulo", default="Seguimiento a la contratación pública")
+    ap.add_argument("--titulo",
+                    default="Alertas de riesgo en la contratación pública")
     ap.add_argument("--repo", default="<URL-DEL-REPOSITORIO>")
     ap.add_argument("--umbral", type=float, default=0, help="valor mínimo en pesos")
     ap.add_argument("--max", type=int, default=20, help="máximo de puntos")
@@ -420,7 +561,7 @@ def main():
     resto = [h for h in exps if h not in abiertos and h not in sin_adjudicar]
 
     if abiertos:
-        partes.append("## Procesos cuyo plazo de ofertas sigue corriendo\n")
+        partes.append("## Alertas sobre procesos cuyo plazo de ofertas sigue corriendo\n")
         partes.append(
             "Son los que importan hoy: una verificación a tiempo puede evitar el daño en lugar "
             "de documentarlo.\n"
@@ -429,7 +570,7 @@ def main():
             partes.append(punto(h, a.repo))
 
     if sin_adjudicar:
-        partes.append("## Procesos cerrados que todavía no se han adjudicado\n")
+        partes.append("## Alertas sobre procesos cerrados que todavía no se han adjudicado\n")
         partes.append(
             "El plazo para ofertar ya venció, pero **no hay adjudicación**. Mientras no la haya, "
             "una actuación de la autoridad competente sigue siendo preventiva y no solo "
@@ -439,9 +580,17 @@ def main():
             partes.append(punto(h, a.repo))
 
     if resto:
-        partes.append("## Otros hechos que ameritan verificación\n")
+        partes.append("## Otras alertas de riesgo\n")
+        partes.append(
+            "El plazo ya pasó o el contrato ya se firmó. Siguen siendo verificables, y el "
+            "control fiscal y disciplinario no se agota porque el proceso haya terminado.\n"
+        )
         for h in resto:
             partes.append(punto(h, a.repo))
+
+    glos = glosario(exps)
+    if glos:
+        partes.append(glos)
 
     partes.append(CIERRE.format(repo=a.repo))
     texto = "\n".join(partes)
@@ -454,8 +603,10 @@ def main():
                 "fecha": datetime.now(BOGOTA).date().isoformat(),
                 "fuente": ["datos.gov.co p6dx-8zbt", "datos.gov.co jbjy-vk9h"],
                 "advertencia": ("Hechos publicados por la propia entidad contratante. Ningún "
-                                "punto afirma irregularidad, delito ni responsabilidad de "
-                                "persona alguna."),
+                                "punto afirma irregularidad, delito, detrimento ni "
+                                "responsabilidad de persona alguna. Cada punto es una alerta "
+                                "de riesgo: la posibilidad de que algo ocurra, no el hecho de "
+                                "que haya ocurrido."),
                 "puntos": [registro(h) for h in exps],
             }, fh, ensure_ascii=False, indent=2)
         print(f"JSON escrito en {a.json_destino}", file=sys.stderr)
