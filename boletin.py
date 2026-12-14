@@ -28,6 +28,7 @@ import argparse
 import glob
 import json
 import os
+import re
 import sys
 from datetime import date, datetime, timedelta, timezone
 
@@ -40,6 +41,22 @@ BOGOTA = timezone(timedelta(hours=-5))
 # Campos que sí pueden salir, con su etiqueta. Lista blanca a propósito: si un
 # día alguien añade un campo interno al expediente, no se filtra al boletín por
 # omisión. Lo contrario —lista negra— falla en silencio.
+# Los NIT de empresas y entidades tienen 9 o 10 dígitos y empiezan por 8 o 9. Las
+# cédulas de ciudadanía no caen en ese patrón: las viejas tienen 8 dígitos o
+# menos, las nuevas 10 empezando por 1.
+RE_NIT_EMPRESA = re.compile(r"[89]\d{8,9}")
+
+
+def es_documento_empresa(doc):
+    """True solo si el documento es reconociblemente de una empresa o entidad.
+
+    Falla cerrado: lo que no reconoce se trata como persona natural. Publicar de
+    más el nombre de un particular no se deshace; ocultarlo de más cuesta una
+    línea de detalle.
+    """
+    return bool(RE_NIT_EMPRESA.fullmatch(str(doc or "").strip().rstrip(".")))
+
+
 CAMPOS = [
     ("modalidad_de_contratacion", "Modalidad"),
     ("tipo_de_contrato", "Tipo"),
@@ -100,6 +117,10 @@ un falso positivo documentado vale tanto como un hallazgo y mejora la herramient
   Si no responden, la solicitud se entiende aceptada y deben entregar las copias en 3 días.
 - **Las contralorías** territoriales y la Contraloría General pueden requerir el expediente y,
   si el proceso no se ha adjudicado, adoptar medidas preventivas.
+- **Los concejos municipales y las asambleas** ejercen control político sobre la administración
+  (Ley 136 de 1994, art. 38) y pueden citar a los secretarios de despacho a rendir cuentas sobre
+  un proceso concreto. **El Congreso** lo ejerce sobre el Gobierno por el artículo 114 de la
+  Constitución y puede requerir informes escritos por el artículo 137.
 - **Las veedurías ciudadanas** (Ley 850 de 2003) pueden pedir documentos y ejercer acciones
   judiciales. Están inscritas en las personerías municipales.
 - **Los periodistas** cuentan con reserva de la fuente, que es inviolable por el artículo 74 de
@@ -243,6 +264,13 @@ def reproducir(d):
     if idp:
         return f"python3 -I socrata.py p6dx-8zbt \"id_del_proceso='{idp}'\""
     if nit and d.get("documento_proveedor"):
+        # Si el proveedor es una persona natural, el documento es su cédula, y
+        # un comando que la lleva dentro la publica igual que un párrafo. Se
+        # pierde precisión y se gana no difundir el documento de identidad de un
+        # particular: la consulta queda acotada a la entidad, que es el sujeto
+        # del control, y el contrato concreto se ubica por su referencia.
+        if not es_documento_empresa(d["documento_proveedor"]):
+            return f"python3 -I socrata.py jbjy-vk9h \"nit_entidad='{nit}'\""
         return ("python3 -I socrata.py jbjy-vk9h "
                 f"\"nit_entidad='{nit}' AND documento_proveedor='{d['documento_proveedor']}'\"")
     return None
@@ -268,6 +296,15 @@ def punto(h, repo):
         if clave not in d or d[clave] in (None, "", "No Definido", "Sin Descripcion"):
             continue
         val = d[clave]
+        # La lista blanca controla *qué campo* sale, no *de quién*. El nombre del
+        # proveedor viene del dataset oficial y aun así, cuando el contratista es
+        # una persona natural, publicarlo pone a un particular bajo sospecha en
+        # un documento difundible. La entidad y el valor sí salen: el sujeto del
+        # control es quien contrató, no quien fue contratado.
+        if clave == "proveedor_adjudicado" and not es_documento_empresa(
+                d.get("documento_proveedor")):
+            L.append(f"- **{etiq}:** persona natural (nombre omitido)")
+            continue
         if clave.startswith("fecha"):
             dt = _dt(val)
             val = dt.strftime("%d/%m/%Y %H:%M") if dt else val
@@ -295,12 +332,18 @@ def registro(h):
     Pasa por **la misma lista blanca `CAMPOS`** que el Markdown. Es a propósito:
     el JSON lo van a consumir máquinas ajenas y un feed es irrevocable, así que
     no puede existir una segunda puerta de salida con otras reglas. Si un día se
-    añade un campo interno al expediente, aquí tampoco sale.
+    añade un campo interno al expediente, aquí tampoco sale. Por lo mismo repite
+    el ocultamiento del proveedor persona natural: un feed que ya salió no se
+    puede corregir, y es justo el canal donde más caro cuesta.
     """
     d = h["datos"]
     campos = {}
     for clave, etiq in CAMPOS:
         if clave not in d or d[clave] in (None, "", "No Definido", "Sin Descripcion"):
+            continue
+        if clave == "proveedor_adjudicado" and not es_documento_empresa(
+                d.get("documento_proveedor")):
+            campos[etiq] = "persona natural (nombre omitido)"
             continue
         campos[etiq] = d[clave]
     url = d.get("urlproceso")

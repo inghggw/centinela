@@ -134,6 +134,56 @@ Ver [`plantillas/07-presion-publica-sin-exponerse.md`](plantillas/07-presion-pub
 lo que provoca represalias no es ser autor de una herramienta, es ser autor de una acusación, y eso
 hace que los roles sean separables.
 
+**Nunca sale el nombre de una persona natural.** Ni en el boletín, ni en el JSON del feed, ni en
+el comando que reproduce el punto —donde iría como cédula dentro de `documento_proveedor`—. La
+lista blanca `CAMPOS` controla *qué campo* sale, no *de quién*, y el nombre del proveedor viene
+del dataset oficial: publicarlo igual pone a un particular bajo sospecha en un documento
+difundible. Cuando el contratista es persona natural, el punto sale con su entidad, su valor y su
+enlace, y el proveedor dice `persona natural (nombre omitido)`. El sujeto del control es quien
+contrató, no quien fue contratado. Un NIT de empresa se reconoce por tener 9 o 10 dígitos
+empezando por 8 o 9; lo que no encaje se trata como persona, porque publicar de más no se
+deshace.
+
+## Las tres vistas, y por qué no son la misma con más o menos llave
+
+| | Qué trae | Quién la ve |
+|---|---|---|
+| `informe.md` + `tablero_web.py` | hipótesis, severidades, códigos de detector, nombres y cédulas | solo quien decide qué verificar, con contraseña |
+| `boletin.py` | campos del dataset oficial, sin valoraciones, con la consulta que reproduce cada punto | quien sea |
+| `tablero_publico.py` | el boletín servido como página web | quien reciba el enlace |
+
+La tentación es quitarle la clave al tablero privado y mandar ese enlace. **No es lo mismo.** El
+tablero privado publica valoraciones propias sobre entidades identificadas, que es exactamente la
+línea entre señalar un hecho y acusar a alguien. `tablero_publico.py` no decide qué publicar:
+`boletin.py` ya lo decidió, y aquí solo se renderiza.
+
+```bash
+python3 -I tablero_publico.py --destino /var/www/publico/contratacion
+```
+
+Antes de escribir nada hace dos cosas, y si cualquiera falla no publica:
+
+1. Corre `revisar-escrito.py --publico` sobre el boletín. Código 2 (hallazgo grave) aborta.
+2. Compara el HTML final contra los expedientes de la corrida y aborta si aparece el nombre o el
+   documento de cualquier persona natural. Una página abierta es irrevocable en la práctica: para
+   cuando alguien avisa, ya está copiada.
+
+Cuando falla, la página anterior se queda donde está. Es el modo correcto de fallar: vieja y
+visible, no nueva y con una fuga. La página dice siempre de qué corrida es, porque una página
+abierta que muestra datos viejos sin decirlo es una afirmación falsa frente a terceros.
+
+**Si vigilas el municipio donde vives**, `revisar-escrito.py` va a marcar el nombre del municipio
+como fuga de identidad, y tiene razón en general: está en tu `identidad.local.json`. Pero viene
+dentro del nombre de las entidades contratantes y no hay forma de quitarlo. Se declara cadena por
+cadena con `--permitir-identidad` (o `IDENTIDAD_ESPERADA` en `local.conf`), que solo funciona con
+`--publico` y baja esas cadenas concretas a aviso. No silencia la categoría: el nombre, el correo
+y el teléfono siguen abortando. Existe porque un auditor que falla siempre se termina saltando
+entero, y ahí es cuando deja de atrapar lo que sí importa.
+
+El directorio de la vista pública debe estar **fuera** del de la privada. Si cuelga de la misma
+raíz, un error de orden en la config del servidor web expone la privada por la puerta de la
+pública.
+
 ## Difundir sin convertirse en spam
 
 Se automatiza la difusión, **no el envío**. Son dos cosas distintas y la diferencia decide si el
@@ -265,6 +315,8 @@ festivos.py         días hábiles colombianos (Ley Emiliani + móviles de Pascu
 seguimiento.py      reloj de los radicados y escalada de cada vencimiento
 boletin.py          convierte los expedientes en un boletín publicable, sin acusar
 feed.py             canal público: sitio estático + Atom + JSON para GitHub Pages
+tablero_web.py      vista de trabajo en HTML, sin anonimizar: va con contraseña, no se publica
+tablero_publico.py  el boletín servido como página web, para mandar el enlace a quien verifica
 distribuir.py       prepara los envíos uno por uno y lleva el libro; no envía nada
 anonimizar.py       quita metadatos de PDF/DOCX/JPEG/PNG y verifica el resultado
 revisar-escrito.py  audita un borrador: identidad, primera persona, huella de método

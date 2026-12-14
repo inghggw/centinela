@@ -143,6 +143,17 @@ def main():
                     help="documento de la vía pública: el método se publica a propósito")
     ap.add_argument("--repo", action="append", default=[],
                     help="URL del proyecto que sí puede aparecer (repetible); solo con --publico")
+    ap.add_argument("--permitir-identidad", action="append", default=[],
+                    help="cadena de identidad.local.json que este documento lleva a "
+                         "propósito (repetible); solo con --publico. Existe por un caso "
+                         "concreto: cuando lo que se vigila es el municipio donde uno "
+                         "vive, el nombre del municipio es el objeto del documento y "
+                         "viene dentro del nombre de las entidades contratantes. Sin esto "
+                         "el auditor marca como fuga algo que no se puede quitar, falla "
+                         "siempre, y un auditor que falla siempre se termina saltando "
+                         "entero — que es justo cuando deja de atrapar el nombre y el "
+                         "correo, que sí importan. Coincidencia exacta y hay que nombrar "
+                         "cada cadena: no silencia la categoría completa.")
     ap.add_argument("--permitir", action="append", default=[],
                     help="dato de contacto que el documento debe llevar (repetible). "
                          "Un escrito a autoridad está obligado a dar dirección de "
@@ -153,6 +164,8 @@ def main():
     a = ap.parse_args()
     if a.repo and not a.publico:
         ap.error("--repo solo tiene sentido con --publico")
+    if a.permitir_identidad and not a.publico:
+        ap.error("--permitir-identidad solo tiene sentido con --publico")
 
     texto = open(a.archivo, encoding="utf-8", errors="replace").read()
     plano = sin_tildes(texto)
@@ -167,10 +180,21 @@ def main():
                        "copiar identidad.local.json.ejemplo y poner tus datos; "
                        "sin eso esta revisión no puede buscar tu nombre"))
     else:
+        # Lo declarado con --permitir-identidad se compara contra la cadena de
+        # identidad.local.json, no contra el texto: así se declara «el municipio
+        # que vigilo» y no se abre la puerta a tapar un correo parecido.
+        declaradas = {s.strip().lower() for s in a.permitir_identidad if s and s.strip()}
         hits = [s for s in ident if sin_tildes(s) in plano]
+        esperados = [s for s in hits if s.strip().lower() in declaradas]
+        hits = [s for s in hits if s.strip().lower() not in declaradas]
         if hits:
             graves.append(("IDENTIDAD", f"{len(hits)} cadena(s) tuyas en el texto",
                            ", ".join(hits)))
+        if esperados:
+            avisos.append(("IDENTIDAD", f"{len(esperados)} cadena(s) tuyas declaradas como "
+                                        "esperadas en este documento",
+                           ", ".join(esperados) + " — van a propósito; revisar que sigan "
+                           "siendo el objeto del documento y no un descuido"))
 
     # 2. datos sueltos
     permitidas = tuple(u.rstrip("/") for u in a.repo)

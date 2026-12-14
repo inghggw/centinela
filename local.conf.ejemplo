@@ -20,6 +20,22 @@ THREAD=
 TABLERO=
 TABLERO_URL=
 
+# Vista pública, la que se puede enviar a quien hace control político.
+# La genera tablero_publico.py, que omite nombres y documentos de personas
+# naturales; no es el tablero privado sin clave, es otro documento.
+# Dejar PUBLICO vacío para no generarla.
+#
+# El directorio debe estar FUERA del de TABLERO. Si la vista pública cuelga de
+# la misma raíz que la privada, un error de orden en la config del servidor web
+# expone la privada por la puerta de la pública.
+PUBLICO=
+PUBLICO_URL=
+
+# Correo para derecho de réplica en la vista pública. Si queda vacío, la página
+# no ofrece corregir ni retirar nada: prometer eso sin canal al cual escribir
+# es peor que no prometerlo. Ponerlo antes de enviarle el enlace a nadie.
+CONTACTO_PUBLICO=
+
 # User-Agent de las consultas a datos.gov.co.
 # Vacío o ausente = genérico, que es lo correcto si operas sin dar la cara:
 # un UA propio queda en el registro del servidor junto a tu IP y enlaza el

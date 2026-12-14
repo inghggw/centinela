@@ -1,5 +1,8 @@
 identidad.local.json
 local.conf
+# Un respaldo de local.conf trae los mismos valores del operador que local.conf.
+local.conf.bak*
+*.bak-*
 ambitos/*.json
 NOTAS-OPERATIVAS.md
 # Datos de contacto de terceros y libro de envíos: internos, nunca se publican.
