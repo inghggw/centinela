@@ -98,6 +98,12 @@ CSS = """
  --radio:12px; --medida:62rem; --toque:2.75rem;
 }
 html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+/* Red de seguridad para lo que venga del Markdown y no controlo: una tabla
+   ancha o una URL larga del boletin no deben empujar el ancho de la pagina.
+   Sin `overflow-x:hidden` en html ni en body: eso tapa el sintoma y ademas
+   rompe el `position:sticky` de la barra de filtros. Se corrigen las causas. */
+img,table,iframe{max-width:100%}
+table{display:block;overflow-x:auto}
 body{max-width:92rem;margin:0 auto;padding:0 1.5rem 5rem;
      font:18px/1.7 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
      color:var(--tinta);background:var(--papel)}
@@ -139,8 +145,12 @@ blockquote p:first-child{margin-top:0} blockquote p:last-child{margin-bottom:0}
 .corrida b{font-weight:650;color:var(--tinta)}
 
 /* ---- cifras ---- */
+/* El `min(...,100%)` no es adorno: `minmax(16rem,1fr)` a secas obliga a la
+   columna a medir 16rem aunque la pantalla mida menos, y entonces la pagina
+   entera se vuelve mas ancha que el telefono y aparece scroll horizontal.
+   Con min() la columna cede cuando no cabe. Va en las tres rejillas. */
 .metricas{display:grid;gap:1rem;margin:2rem 0 .8rem;
-          grid-template-columns:repeat(auto-fit,minmax(16rem,1fr))}
+          grid-template-columns:repeat(auto-fit,minmax(min(16rem,100%),1fr))}
 .m{background:var(--tarjeta);border:1px solid var(--linea);border-radius:var(--radio);
    padding:1.2rem 1.25rem}
 .m .n{display:block;font-size:2.2rem;font-weight:700;line-height:1.1;
@@ -152,7 +162,7 @@ blockquote p:first-child{margin-top:0} blockquote p:last-child{margin-bottom:0}
 
 /* ---- gráfico de tipos ---- */
 .grafico{margin:1.8rem 0 0;display:grid;gap:.6rem;
-         grid-template-columns:repeat(auto-fit,minmax(27rem,1fr))}
+         grid-template-columns:repeat(auto-fit,minmax(min(27rem,100%),1fr))}
 .barra.vacia{opacity:.45}
 .barra{display:grid;gap:.35rem;background:none;border:2px solid transparent;
        padding:.5rem .6rem;text-align:left;font:inherit;color:inherit;
@@ -178,7 +188,8 @@ html.js .controles{display:block;position:sticky;top:0;z-index:20;
 /* El buscador tiene que parecer un buscador antes de que nadie lea nada:
    etiqueta visible encima, lupa dentro, caja alta y borde marcado. Un input
    gris sin nada alrededor se lee como un campo de formulario cualquiera. */
-.buscador{flex:1 1 24rem;display:flex;flex-direction:column;gap:.3rem;min-width:0}
+.buscador{flex:1 1 min(24rem,100%);display:flex;flex-direction:column;gap:.3rem;
+          min-width:0;max-width:100%}
 .buscador>span{font-size:.98rem;font-weight:650;color:var(--tinta)}
 .caja-busca{position:relative;display:flex;align-items:center}
 .caja-busca svg{position:absolute;left:.85rem;width:1.3rem;height:1.3rem;
@@ -202,7 +213,7 @@ select{height:3.1rem;padding:0 .8rem;font:inherit;font-size:1.02rem;
 .chips{display:flex;gap:.55rem;flex-wrap:wrap;margin:.9rem 0 0}
 .chip{font:inherit;font-size:.98rem;line-height:1.3;padding:.55rem .95rem;cursor:pointer;
       min-height:var(--toque);border:2px solid var(--linea);border-radius:999px;
-      background:var(--tarjeta);color:var(--suave)}
+      background:var(--tarjeta);color:var(--suave);text-align:left}
 .chip:hover{border-color:var(--azul);color:var(--azul)}
 .chip[aria-pressed="true"]{background:var(--azul);border-color:var(--azul);color:#fff;
                            font-weight:650}
@@ -217,7 +228,7 @@ select{height:3.1rem;padding:0 .8rem;font:inherit;font-size:1.02rem;
 
 /* ---- tarjetas ---- */
 .grilla{display:grid;gap:1.2rem;margin:1.5rem 0 0;align-items:start;
-        grid-template-columns:repeat(auto-fill,minmax(21.5rem,1fr))}
+        grid-template-columns:repeat(auto-fill,minmax(min(21.5rem,100%),1fr))}
 .tarjeta{background:var(--tarjeta);border:1px solid var(--linea);border-radius:var(--radio);
          padding:1.3rem 1.35rem;box-shadow:var(--sombra);display:flex;
          flex-direction:column;gap:.65rem;scroll-margin-top:8rem}
@@ -236,7 +247,7 @@ select{height:3.1rem;padding:0 .8rem;font:inherit;font-size:1.02rem;
 .valor small{display:block;font-size:.85rem;font-weight:600;color:var(--suave);
              letter-spacing:.04em;text-transform:uppercase;margin-bottom:.1rem}
 .campos{margin:.3rem 0 0;display:grid;gap:.35rem .9rem;font-size:1rem;
-        grid-template-columns:minmax(0,max-content) minmax(9rem,1fr)}
+        grid-template-columns:minmax(0,max-content) minmax(min(9rem,45%),1fr)}
 .campos dt{color:var(--suave)}
 .campos dd{margin:0;word-break:break-word;font-weight:550}
 .estado{display:inline-flex;align-items:center;gap:.4rem;font-size:.95rem;font-weight:650;
@@ -287,6 +298,7 @@ html.js .arriba{display:block;position:fixed;right:1.2rem;bottom:1.2rem;z-index:
   border:2px solid var(--linea);border-radius:999px;background:var(--tarjeta);
   color:var(--azul);cursor:pointer;box-shadow:var(--sombra)}
 .arriba:hover{border-color:var(--azul)}
+.arriba .corta{display:none}
 
 footer{margin-top:4rem;padding-top:1.3rem;border-top:1px solid var(--linea);
        color:var(--suave);font-size:.98rem}
@@ -296,10 +308,20 @@ footer{margin-top:4rem;padding-top:1.3rem;border-top:1px solid var(--linea);
  h1{font-size:1.85rem}
  h2{font-size:1.3rem}
  .m .n{font-size:1.9rem}
- .grilla{grid-template-columns:1fr}
+ .grilla,.metricas,.grafico{grid-template-columns:1fr}
  html.js .controles{padding:.8rem 0}
- .sel{flex:1 1 100%}
+ .fila{gap:.7rem}
+ .buscador,.sel{flex:1 1 100%}
  select{width:100%}
+ .chip{font-size:.95rem;padding:.5rem .8rem}
+ /* En una pantalla estrecha, un boton flotante con texto largo tapa una
+    linea entera de lo que se esta leyendo. Se queda solo con la flecha, con
+    etiqueta accesible, y mantiene los 44px de area de toque. */
+ .arriba{right:.7rem;bottom:.7rem;width:var(--toque);padding:0;
+         display:flex;align-items:center;justify-content:center;font-size:1.3rem}
+ .arriba .larga{display:none}
+ .arriba .corta{display:inline}
+ footer{padding-bottom:3.5rem}
 }
 
 @media (prefers-reduced-motion:reduce){
@@ -549,7 +571,8 @@ PAGINA = """<!DOCTYPE html>
 <footer>
 {pie}
 </footer>
-<button type="button" class="arriba" id="arriba" hidden>↑ Volver arriba</button>
+<button type="button" class="arriba" id="arriba" hidden aria-label="Volver arriba">
+<span class="larga">↑ Volver arriba</span><span class="corta" aria-hidden="true">↑</span></button>
 </body>
 </html>
 """
