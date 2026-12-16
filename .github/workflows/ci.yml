@@ -21,7 +21,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.9", "3.11", "3.13"]
+        # 3.10 es la de Ubuntu 22.04, 3.12 la de 24.04 y 3.13 la actual. 3.9
+        # quedo fuera porque el runner ya no la ofrece, no porque el codigo la
+        # rompa: la sintaxis sigue siendo compatible hasta 3.9.
+        python: ["3.10", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v4
 
