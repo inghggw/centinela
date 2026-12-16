@@ -32,6 +32,23 @@ solo se renderiza. Lo que sí hace, y es la razón de que exista en vez de un
    falla. El mismo filtro que se aplica a lo que se manda por correo.
 3. **Fecha visible.** La página dice de qué corrida es. Una página abierta que
    muestra datos viejos sin decirlo es una afirmación falsa frente a terceros.
+4. **Renderiza las alertas desde el JSON, no desde el Markdown.** La prosa
+   —encabezado, advertencia, glosario, cómo verificar, qué puede hacer el
+   lector— sale del Markdown por `pandoc`, igual que antes. Los puntos salen de
+   `registro()` en `boletin.py`, que pasa por **la misma lista blanca `CAMPOS`**
+   que el Markdown: la página no puede enseñar un campo que el boletín no
+   enseñe. Eso permite tarjetas con buscador, filtros y orden sin abrir una
+   segunda puerta de salida con otras reglas. Para que un cambio de títulos en
+   `boletin.py` no se trague puntos en silencio, al final se cuenta: si las
+   tarjetas renderizadas no son exactamente las del JSON, aborta.
+
+Sobre el diseño, que aquí es una decisión de fondo y no de gusto: la página
+**no puede parecer un expediente de escándalo**. Se quitaron las severidades a
+propósito, así que tampoco vuelven disfrazadas de color. No hay rojo, no hay
+semáforo, no hay ranking de entidades «peores». El único acento fuerte es el
+plazo que sigue corriendo, que habla de tiempo y no de culpa. Todo lo
+interactivo es progresivo: sin JavaScript se ven todas las tarjetas y la página
+sigue sirviendo para leer e imprimir.
 """
 import argparse
 import glob
@@ -42,50 +59,291 @@ import re
 import shutil
 import subprocess
 import sys
+import unicodedata
 from datetime import datetime, timedelta, timezone
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 BOGOTA = timezone(timedelta(hours=-5))
 
 RE_NIT_EMPRESA = re.compile(r"[89]\d{8,9}")
+RE_H3 = re.compile(r'<h3\b[^>]*\bid="([^"]+)"[^>]*>(.*?)</h3>', re.S)
+RE_ETIQUETAS = re.compile(r"<[^>]+>")
+
+# Los títulos que `boletin.py` usa para agrupar los puntos. El valor es el grupo
+# interno, que también es el que clasifica cada registro del JSON.
+GRUPOS = {
+    "Alertas sobre procesos cuyo plazo de ofertas sigue corriendo": "abiertos",
+    "Alertas sobre procesos cerrados que todavía no se han adjudicado": "sin_adjudicar",
+    "Otras alertas de riesgo": "resto",
+}
+ETIQUETA_GRUPO = {
+    "abiertos": "Plazo de ofertas abierto",
+    "sin_adjudicar": "Cerrado, sin adjudicar",
+    "resto": "Plazo vencido o contrato firmado",
+}
 
 CSS = """
 *{box-sizing:border-box}
-body{max-width:52rem;margin:0 auto;padding:1.2rem 1rem 4rem;
+[hidden]{display:none!important}
+:root{
+ --tinta:#161616; --papel:#fff; --suave:#5a5a5a; --linea:#e3e3e3;
+ --azul:#0b5aa2; --azul-claro:#f5f9fc; --ambar:#c9a227; --ambar-claro:#fdfaf0;
+ --tarjeta:#fff; --sombra:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.1);
+ --radio:10px;
+}
+html{scroll-behavior:smooth}
+body{max-width:62rem;margin:0 auto;padding:0 1rem 4rem;
      font:16px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
-     color:#161616;background:#fff}
-h1{font-size:1.55rem;line-height:1.25;margin:0 0 .4rem}
-h2{font-size:1.15rem;margin:2.4rem 0 .6rem;padding-bottom:.3rem;border-bottom:2px solid #0b5aa2}
-h3{font-size:1rem;margin:1.8rem 0 .4rem;line-height:1.35}
+     color:var(--tinta);background:var(--papel)}
+h1{font-size:1.75rem;line-height:1.2;margin:0 0 .5rem;letter-spacing:-.015em}
+h2{font-size:1.2rem;margin:2.8rem 0 .6rem;padding-bottom:.35rem;
+   border-bottom:2px solid var(--azul);scroll-margin-top:5.5rem}
+h3{font-size:1rem;margin:1.8rem 0 .4rem;line-height:1.35;scroll-margin-top:5.5rem}
 p{margin:.7rem 0}
-blockquote{border-left:3px solid #0b5aa2;background:#f5f9fc;margin:1.4rem 0;
-           padding:.9rem 1.1rem;font-size:.93rem;border-radius:0 6px 6px 0}
-blockquote p:first-child{margin-top:0}
-blockquote p:last-child{margin-bottom:0}
-ul{padding-left:1.2rem}
-li{margin:.3rem 0}
-hr{border:0;border-top:1px solid #e3e3e3;margin:2.4rem 0}
+ul{padding-left:1.2rem} li{margin:.3rem 0}
+hr{border:0;border-top:1px solid var(--linea);margin:2.4rem 0}
+a{color:var(--azul)}
 code{background:#f3f3f3;padding:.1rem .3rem;border-radius:3px;font-size:.86em;
      word-break:break-all}
-pre{background:#f7f7f7;border:1px solid #e3e3e3;border-radius:6px;padding:.8rem;
-    overflow-x:auto;font-size:.85rem}
+pre{background:#f7f7f7;border:1px solid var(--linea);border-radius:6px;padding:.8rem;
+    overflow-x:auto;font-size:.85rem;margin:.6rem 0}
 pre code{background:none;padding:0;word-break:normal}
-a{color:#0b5aa2}
-.corrida{color:#5a5a5a;font-size:.9rem;margin:0 0 1.2rem}
-.aviso{border-left:3px solid #c9a227;background:#fdfaf0;padding:.8rem .9rem;
+blockquote{border-left:3px solid var(--azul);background:var(--azul-claro);margin:1.4rem 0;
+           padding:.9rem 1.1rem;font-size:.93rem;border-radius:0 6px 6px 0}
+blockquote p:first-child{margin-top:0} blockquote p:last-child{margin-bottom:0}
+.aviso{border-left:3px solid var(--ambar);background:var(--ambar-claro);padding:.8rem .9rem;
        margin:1.2rem 0;font-size:.9rem;border-radius:0 6px 6px 0}
-footer{margin-top:3rem;padding-top:1rem;border-top:1px solid #e3e3e3;
-       color:#5a5a5a;font-size:.85rem}
+
+/* ---- encabezado ---- */
+.hero{padding:2rem 0 .4rem}
+.kicker{font-size:.78rem;letter-spacing:.09em;text-transform:uppercase;
+        color:var(--azul);font-weight:650;margin:0 0 .5rem}
+.corrida{color:var(--suave);font-size:.88rem;margin:.2rem 0 0}
+.corrida b{font-weight:600;color:var(--tinta)}
+
+/* ---- métricas ---- */
+.metricas{display:grid;gap:.7rem;margin:1.6rem 0 .6rem;
+          grid-template-columns:repeat(auto-fit,minmax(10.5rem,1fr))}
+.m{background:var(--tarjeta);border:1px solid var(--linea);border-radius:var(--radio);
+   padding:.85rem .9rem}
+.m .n{display:block;font-size:1.6rem;font-weight:680;line-height:1.1;
+      letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.m .l{display:block;font-size:.8rem;color:var(--suave);margin-top:.2rem;line-height:1.35}
+.m.acento{border-color:var(--ambar);background:var(--ambar-claro)}
+.m.acento .n{color:#8a6d12}
+.nota-metrica{font-size:.82rem;color:var(--suave);margin:.3rem 0 0}
+
+/* ---- gráfico de tipos ---- */
+.grafico{margin:1.2rem 0 0;display:grid;gap:.45rem}
+.barra{display:grid;grid-template-columns:1fr;gap:.2rem;background:none;border:0;
+       padding:.25rem .3rem;text-align:left;font:inherit;color:inherit;
+       border-radius:7px;cursor:default;width:100%}
+html.js .barra{cursor:pointer}
+html.js .barra:hover{background:var(--azul-claro)}
+.barra .et{font-size:.85rem;line-height:1.3}
+.barra .riel{display:flex;align-items:center;gap:.5rem}
+.barra .pista{flex:1;height:.5rem;background:#e9eef3;border-radius:999px;overflow:hidden}
+.barra .pista i{display:block;height:100%;background:var(--azul);border-radius:999px}
+.barra .c{font-size:.82rem;color:var(--suave);font-variant-numeric:tabular-nums;
+          min-width:1.6rem;text-align:right}
+.barra[aria-pressed="true"]{background:var(--azul-claro);box-shadow:inset 0 0 0 1px var(--azul)}
+
+/* ---- controles ---- */
+.controles{display:none}
+html.js .controles{display:block;position:sticky;top:0;z-index:20;
+  margin:1.6rem 0 1rem;padding:.7rem 0 .6rem;background:color-mix(in srgb,var(--papel) 92%,transparent);
+  backdrop-filter:blur(8px);border-bottom:1px solid var(--linea)}
+.fila{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}
+.buscador{position:relative;flex:1 1 16rem}
+.buscador input{width:100%;padding:.55rem .7rem;font:inherit;font-size:.92rem;
+  border:1px solid var(--linea);border-radius:8px;background:var(--tarjeta);color:inherit}
+.buscador input:focus{outline:2px solid var(--azul);outline-offset:1px;border-color:var(--azul)}
+select{padding:.55rem .6rem;font:inherit;font-size:.9rem;border:1px solid var(--linea);
+       border-radius:8px;background:var(--tarjeta);color:inherit;max-width:100%}
+.chips{display:flex;gap:.4rem;flex-wrap:wrap;margin:.55rem 0 0}
+.chip{font:inherit;font-size:.82rem;line-height:1.2;padding:.35rem .65rem;cursor:pointer;
+      border:1px solid var(--linea);border-radius:999px;background:var(--tarjeta);
+      color:var(--suave)}
+.chip:hover{border-color:var(--azul);color:var(--azul)}
+.chip[aria-pressed="true"]{background:var(--azul);border-color:var(--azul);color:#fff}
+.chip.limpiar{border-style:dashed}
+.conteo{font-size:.84rem;color:var(--suave);margin:.55rem 0 0;font-variant-numeric:tabular-nums}
+
+/* ---- tarjetas ---- */
+.grilla{display:grid;gap:.9rem;margin:1.1rem 0 0;align-items:start;
+        grid-template-columns:repeat(auto-fit,minmax(19rem,1fr))}
+.tarjeta{background:var(--tarjeta);border:1px solid var(--linea);border-radius:var(--radio);
+         padding:1rem 1.05rem;box-shadow:var(--sombra);display:flex;flex-direction:column;
+         gap:.5rem;scroll-margin-top:6rem}
+.tarjeta[hidden]{display:none}
+.tarjeta h3{margin:0;font-size:1rem;line-height:1.3;letter-spacing:-.01em}
+.tarjeta h3 .ancla{color:var(--suave);text-decoration:none;font-weight:400;margin-left:.25rem;
+                   opacity:0;transition:opacity .12s}
+.tarjeta:hover h3 .ancla,.tarjeta h3 .ancla:focus{opacity:1}
+.tarjeta h3 .ancla:hover{color:var(--azul)}
+.ref{margin:0;font-size:.8rem;color:var(--suave)}
+.ref code{background:none;padding:0;font-size:.95em;word-break:normal;overflow-wrap:anywhere}
+.valor{margin:.1rem 0 0;font-size:1.3rem;font-weight:660;letter-spacing:-.02em;
+       font-variant-numeric:tabular-nums}
+.valor small{display:block;font-size:.72rem;font-weight:400;color:var(--suave);
+             letter-spacing:0;text-transform:uppercase}
+.campos{margin:.2rem 0 0;display:grid;gap:.15rem .7rem;font-size:.86rem;
+        grid-template-columns:minmax(0,max-content) minmax(8rem,1fr)}
+.campos dt{color:var(--suave)}
+.campos dd{margin:0;word-break:break-word}
+.estado{display:inline-flex;align-items:center;gap:.35rem;font-size:.78rem;font-weight:600;
+        padding:.22rem .55rem;border-radius:999px;border:1px solid var(--linea);
+        color:var(--suave);align-self:flex-start}
+.estado.abierto{background:var(--ambar-claro);border-color:var(--ambar);color:#8a6d12}
+.pills{display:flex;flex-wrap:wrap;gap:.35rem;margin:.35rem 0 0;padding:0;list-style:none}
+.pill{font-size:.78rem;line-height:1.25;padding:.26rem .6rem;border-radius:999px;
+      background:var(--azul-claro);border:1px solid #cfe0ee;color:#0a4e8c;
+      text-decoration:none;display:inline-block}
+.pill:hover{background:#e8f1f8}
+.coincide{font-size:.8rem;color:var(--suave);margin:.1rem 0 0}
+.t-pie{margin-top:auto;padding-top:.6rem;border-top:1px solid var(--linea);
+       display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;font-size:.85rem}
+.t-pie a{font-weight:550}
+details.repro{width:100%;margin:.2rem 0 0}
+details.repro summary{cursor:pointer;font-size:.82rem;color:var(--suave)}
+details.repro summary:hover{color:var(--azul)}
+.copiar{font:inherit;font-size:.78rem;padding:.3rem .6rem;border-radius:6px;cursor:pointer;
+        border:1px solid var(--linea);background:var(--tarjeta);color:var(--suave)}
+.copiar:hover{border-color:var(--azul);color:var(--azul)}
+.vacio{grid-column:1/-1;color:var(--suave);font-size:.9rem;padding:.8rem 0;margin:0}
+.seccion[hidden]{display:none}
+
+footer{margin-top:3rem;padding-top:1rem;border-top:1px solid var(--linea);
+       color:var(--suave);font-size:.85rem}
+
 @media (prefers-color-scheme:dark){
- body{background:#141414;color:#e6e6e6}
- h2{border-color:#2f6fa8}
- .corrida,footer{color:#a0a0a0}
- hr{border-color:#2e2e2e}
- blockquote{background:#16222c;border-color:#2f6fa8}
- code{background:#222} pre{background:#1b1b1b;border-color:#2e2e2e}
- .aviso{background:#2a2518;border-color:#c9a227}
+ :root{--tinta:#e6e6e6;--papel:#141414;--suave:#a0a0a0;--linea:#2e2e2e;
+       --azul:#4f9ae0;--azul-claro:#16222c;--ambar:#c9a227;--ambar-claro:#2a2518;
+       --tarjeta:#1b1b1b;--sombra:0 1px 2px rgba(0,0,0,.4)}
  a{color:#7db4e8}
+ code{background:#222} pre{background:#1b1b1b}
+ .m.acento .n{color:#e3c364}
+ .barra .pista{background:#262626}
+ .pill{background:#16222c;border-color:#2b4255;color:#9ecbf0}
+ .pill:hover{background:#1c2c38}
+ .chip[aria-pressed="true"]{color:#0d1116}
+ .estado.abierto{color:#e3c364}
 }
+@media print{
+ .controles,.grafico,.conteo{display:none!important}
+ body{max-width:none}
+ .tarjeta{break-inside:avoid;box-shadow:none}
+ .grilla{display:block}
+ .tarjeta{margin:0 0 .8rem}
+ details.repro{display:none}
+}
+"""
+
+JS = """
+(function(){
+ var doc=document, raiz=doc.documentElement;
+ raiz.className+=' js';
+ doc.addEventListener('DOMContentLoaded', function(){
+  var tarjetas=[].slice.call(doc.querySelectorAll('.tarjeta'));
+  if(!tarjetas.length) return;
+  var q=doc.getElementById('q'), orden=doc.getElementById('orden'),
+      conteo=doc.getElementById('conteo'),
+      chips=[].slice.call(doc.querySelectorAll('[data-filtro]')),
+      limpiar=doc.getElementById('limpiar');
+  var tipos={}, estados={};
+
+  function normaliza(s){
+   return (s||'').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'');
+  }
+  function activos(obj){
+   var r=[]; for(var k in obj){ if(obj[k]) r.push(k); } return r;
+  }
+  function aplicar(){
+   var texto=normaliza(q.value).trim().split(/\\s+/).filter(Boolean),
+       t=activos(tipos), e=activos(estados), visibles=0;
+   tarjetas.forEach(function(c){
+    var busca=c.getAttribute('data-busca'),
+        mis=c.getAttribute('data-alertas').split('|'),
+        est=c.getAttribute('data-estado'), ok=true;
+    if(texto.length) ok=texto.every(function(w){ return busca.indexOf(w)>=0; });
+    if(ok&&t.length) ok=t.some(function(x){ return mis.indexOf(x)>=0; });
+    if(ok&&e.length) ok=e.indexOf(est)>=0;
+    c.hidden=!ok;
+    if(ok) visibles++;
+   });
+   // Una sección sin tarjetas visibles se oculta entera, con su título y su
+   // párrafo: dejar el encabezado solo hace creer que el filtro no corrió.
+   [].forEach.call(doc.querySelectorAll('.grilla'), function(g){
+    var n=[].slice.call(g.querySelectorAll('.tarjeta')).filter(function(c){return !c.hidden;}).length,
+        el=g.previousElementSibling, bloque=[g];
+    while(el && el.tagName!=='H2' && el.tagName!=='HR'){ bloque.push(el); el=el.previousElementSibling; }
+    if(el && el.tagName==='H2') bloque.push(el);
+    else bloque=[g];
+    bloque.forEach(function(x){ x.hidden=(n===0); });
+   });
+   conteo.textContent = visibles===tarjetas.length
+    ? visibles+' alertas'
+    : visibles+' de '+tarjetas.length+' alertas';
+   limpiar.hidden = (visibles===tarjetas.length && !q.value);
+  }
+  function ordenar(){
+   var modo=orden.value;
+   [].forEach.call(doc.querySelectorAll('.grilla'), function(g){
+    var hijos=[].slice.call(g.querySelectorAll('.tarjeta'));
+    hijos.sort(function(a,b){
+     var va=parseFloat(a.getAttribute('data-valor'))||0,
+         vb=parseFloat(b.getAttribute('data-valor'))||0,
+         da=parseFloat(a.getAttribute('data-dias')), db=parseFloat(b.getAttribute('data-dias'));
+     if(modo==='valor-asc') return va-vb;
+     if(modo==='entidad') return a.getAttribute('data-entidad').localeCompare(b.getAttribute('data-entidad'),'es');
+     if(modo==='cierre'){
+      if(isNaN(da)&&isNaN(db)) return vb-va;
+      if(isNaN(da)) return 1;
+      if(isNaN(db)) return -1;
+      return da-db;
+     }
+     return vb-va;
+    });
+    hijos.forEach(function(h){ g.appendChild(h); });
+   });
+  }
+  chips.forEach(function(ch){
+   ch.addEventListener('click', function(){
+    var grupo = ch.getAttribute('data-filtro')==='estado' ? estados : tipos,
+        clave = ch.getAttribute('data-valor'),
+        on = ch.getAttribute('aria-pressed')==='true';
+    grupo[clave] = !on;
+    [].forEach.call(doc.querySelectorAll('[data-valor="'+clave+'"]'), function(o){
+     o.setAttribute('aria-pressed', on?'false':'true');
+    });
+    aplicar();
+   });
+  });
+  q.addEventListener('input', aplicar);
+  orden.addEventListener('change', function(){ ordenar(); aplicar(); });
+  limpiar.addEventListener('click', function(){
+   q.value='';
+   tipos={}; estados={};
+   [].forEach.call(doc.querySelectorAll('[data-filtro]'), function(o){
+    o.setAttribute('aria-pressed','false');
+   });
+   aplicar();
+   q.focus();
+  });
+  [].forEach.call(doc.querySelectorAll('.copiar'), function(b){
+   b.addEventListener('click', function(){
+    var destino=doc.getElementById(b.getAttribute('data-copiar'));
+    if(!destino||!navigator.clipboard) return;
+    navigator.clipboard.writeText(destino.textContent).then(function(){
+     var antes=b.textContent;
+     b.textContent='Copiado';
+     setTimeout(function(){ b.textContent=antes; }, 1600);
+    }, function(){});
+   });
+  });
+  aplicar();
+ });
+})();
 """
 
 PAGINA = """<!DOCTYPE html>
@@ -95,13 +353,14 @@ PAGINA = """<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="{robots}">
 <meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
 <meta name="description" content="Alertas de riesgo en la contratación pública, a partir de los datos abiertos del SECOP. Un riesgo es la posibilidad de que algo ocurra, no el hecho de que haya ocurrido: ninguna alerta afirma irregularidad.">
 <title>{titulo}</title>
 <style>{css}</style>
+<script>{js}</script>
 </head>
 <body>
-<p class="corrida">Datos de la corrida del {corrida} (hora de Bogotá). Esta página se
-regenera con cada escaneo; si la fecha es vieja, el escaneo falló.</p>
+{cabecera}
 {cuerpo}
 <footer>
 {pie}
@@ -130,6 +389,57 @@ def leer_json(ruta):
             return json.load(fh)
     except (OSError, ValueError):
         return {}
+
+
+def pesos(valor):
+    try:
+        return "$" + f"{int(round(float(valor))):,}".replace(",", ".")
+    except (TypeError, ValueError):
+        return "—"
+
+
+RE_ISO = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}")
+
+
+def fecha_campo(valor):
+    """Las fechas del dataset vienen en ISO con milisegundos.
+
+    El Markdown del boletín ya las imprime legibles; el JSON las deja crudas
+    porque lo consumen máquinas. Aquí se formatean para que la página diga lo
+    mismo que el documento del que sale, y no un `2026-11-30T14:00:00.000` que
+    nadie lee de corrido.
+    """
+    texto = str(valor)
+    if not RE_ISO.match(texto):
+        return texto
+    try:
+        return datetime.fromisoformat(texto).strftime("%d/%m/%Y %H:%M")
+    except ValueError:
+        return texto
+
+
+def compacto(valor):
+    """Cifra corta para una métrica: $13,8 mil millones. No reemplaza al valor exacto."""
+    try:
+        v = float(valor)
+    except (TypeError, ValueError):
+        return "—"
+    for corte, nombre in ((1e12, "billones"), (1e9, "mil millones"), (1e6, "millones")):
+        if v >= corte:
+            num = f"{v / corte:.1f}".replace(".", ",").rstrip("0").rstrip(",")
+            return f"${num} {nombre}"
+    return pesos(v)
+
+
+def normaliza(texto):
+    texto = html.unescape(RE_ETIQUETAS.sub("", str(texto or "")))
+    texto = unicodedata.normalize("NFKD", texto)
+    texto = "".join(c for c in texto if not unicodedata.combining(c))
+    return re.sub(r"[^a-z0-9]+", " ", texto.lower()).strip()
+
+
+def clave(texto):
+    return re.sub(r"\s+", "-", normaliza(texto)) or "sin-nombre"
 
 
 def datos_personales(ruta_salida):
@@ -220,6 +530,220 @@ def markdown_a_html(md):
                   .replace('<th style="text-align: right;">', '<th class="n">'))
 
 
+def partir_md(md):
+    """Saca los puntos del Markdown y deja una marca donde iba cada grupo.
+
+    Los puntos se vuelven a dibujar desde el JSON, con los mismos campos. Lo que
+    queda aquí es la prosa: encabezado, advertencia, los párrafos que explican
+    cada grupo, el glosario y las dos secciones finales. Esa prosa es el marco
+    legal de la página y sigue viniendo del boletín, que es lo que audita
+    `revisar-escrito.py`.
+    """
+    fuera, grupo, saltando, marcados = [], None, False, []
+    for linea in md.split("\n"):
+        if linea.startswith("## "):
+            grupo = GRUPOS.get(linea[3:].strip())
+            saltando = False
+            fuera.append(linea)
+            continue
+        if linea.startswith("### ") and grupo:
+            if not saltando:
+                saltando = True
+                marcados.append(grupo)
+                fuera += ["", f"<!--PUNTOS:{grupo}-->", ""]
+            continue
+        if saltando:
+            continue
+        fuera.append(linea)
+    return "\n".join(fuera), marcados
+
+
+def extraer_anclas(cuerpo):
+    """texto normalizado del <h3> -> su id, tal como lo generó pandoc.
+
+    Se lee del HTML ya producido en vez de recalcular el slug: el algoritmo de
+    pandoc no es el nuestro y un enlace roto en el glosario deja al lector sin
+    la tasa de falsos positivos, que es justo lo que vuelve honesta la alerta.
+    """
+    mapa = {}
+    for ident, texto in RE_H3.findall(cuerpo):
+        mapa.setdefault(normaliza(texto), ident)
+    return mapa
+
+
+def grupo_de(punto):
+    if punto.get("dias_habiles_para_el_cierre") is not None:
+        return "abiertos"
+    if punto.get("sin_adjudicar"):
+        return "sin_adjudicar"
+    return "resto"
+
+
+def tarjeta(punto, indice, anclas):
+    ent = str(punto.get("entidad") or "entidad no identificada").strip()
+    ref = str(punto.get("referencia") or "").strip()
+    grupo = grupo_de(punto)
+    dias = punto.get("dias_habiles_para_el_cierre")
+    alertas = [str(a) for a in (punto.get("alertas") or [])]
+    campos = punto.get("campos") or {}
+    ident = f"alerta-{indice}"
+
+    L = [f'<article class="tarjeta" id="{ident}"',
+         f'  data-entidad="{html.escape(ent)}"',
+         f'  data-valor="{float(punto.get("valor") or 0)}"',
+         f'  data-dias="{"" if dias is None else int(dias)}"',
+         f'  data-estado="{grupo}"',
+         f'  data-alertas="{html.escape("|".join(clave(a) for a in alertas))}"']
+    # El buscador compara contra lo mismo que la tarjeta enseña, nada más: si un
+    # dato no está visible, tampoco se puede encontrar escribiéndolo.
+    busca = " ".join([normaliza(ent), normaliza(ref)]
+                     + [normaliza(fecha_campo(v)) for v in campos.values()]
+                     + [normaliza(a) for a in alertas])
+    L.append(f'  data-busca="{html.escape(busca)}">')
+
+    L.append(f'<h3>{html.escape(ent)}'
+             f'<a class="ancla" href="#{ident}" aria-label="Enlace a esta alerta">#</a></h3>')
+    if ref:
+        L.append(f'<p class="ref"><code>{html.escape(ref)}</code></p>')
+
+    if punto.get("valor"):
+        # Un proceso publica su presupuesto oficial; un contrato firmado, su valor.
+        # Decirle «valor» a un presupuesto sugiere plata ya ejecutada.
+        de_proceso = any(k in campos for k in
+                         ("Ofertas recibidas", "Días hábiles para ofertar", "Cierre de ofertas"))
+        etiq = "Presupuesto oficial" if de_proceso else "Valor"
+        L.append(f'<p class="valor"><small>{etiq}</small>{html.escape(pesos(punto["valor"]))}</p>')
+
+    if grupo == "abiertos":
+        texto = ("cierra hoy" if int(dias) <= 0
+                 else f"faltan {int(dias)} día(s) hábil(es) para el cierre de ofertas")
+        L.append(f'<span class="estado abierto">⏳ Plazo abierto — {html.escape(texto)}</span>')
+    else:
+        L.append(f'<span class="estado">{html.escape(ETIQUETA_GRUPO[grupo])}</span>')
+
+    if campos:
+        L.append('<dl class="campos">')
+        for etiq, val in campos.items():
+            L.append(f'<dt>{html.escape(str(etiq))}</dt>'
+                     f'<dd>{html.escape(fecha_campo(val))}</dd>')
+        L.append('</dl>')
+
+    if alertas:
+        L.append('<ul class="pills">')
+        for a in alertas:
+            destino = anclas.get(normaliza(a))
+            etiqueta = html.escape(a)
+            L.append(f'<li><a class="pill" href="#{destino}">{etiqueta}</a></li>' if destino
+                     else f'<li><span class="pill">{etiqueta}</span></li>')
+        L.append('</ul>')
+        if len(alertas) > 1:
+            L.append('<p class="coincide">Dos patrones distintos coinciden sobre el mismo '
+                     'objeto. No prueba nada, pero es lo que conviene revisar primero.</p>')
+
+    L.append('<div class="t-pie">')
+    if punto.get("url_secop"):
+        L.append(f'<a href="{html.escape(punto["url_secop"])}" rel="noopener nofollow" '
+                 f'target="_blank">Ver el proceso en SECOP →</a>')
+    if punto.get("reproducir"):
+        cid = f"cmd-{indice}"
+        L.append('<details class="repro"><summary>Reproducir esta consulta</summary>'
+                 f'<pre><code id="{cid}">{html.escape(punto["reproducir"])}</code></pre>'
+                 f'<button class="copiar" type="button" data-copiar="{cid}">Copiar</button>'
+                 '</details>')
+    L.append('</div>')
+    L.append('</article>')
+    return "\n".join(L)
+
+
+def grilla(puntos, anclas, indices, grupo):
+    if not puntos:
+        return (f'<div class="grilla" data-grupo="{grupo}"><p class="vacio">Esta corrida no '
+                'encontró alertas de este tipo.</p></div>')
+    tarjetas = "\n".join(tarjeta(p, indices[id(p)], anclas) for p in puntos)
+    return f'<div class="grilla" data-grupo="{grupo}">\n{tarjetas}\n</div>'
+
+
+def controles(puntos):
+    """Buscador, filtros y orden. Sin JavaScript no se muestran y no estorban."""
+    tipos = {}
+    for p in puntos:
+        for a in (p.get("alertas") or []):
+            tipos[str(a)] = tipos.get(str(a), 0) + 1
+    chips = "".join(
+        f'<button class="chip" type="button" data-filtro="tipo" '
+        f'data-valor="{clave(a)}" aria-pressed="false">{html.escape(a)} '
+        f'<span aria-hidden="true">· {n}</span></button>'
+        for a, n in sorted(tipos.items(), key=lambda kv: (-kv[1], kv[0])))
+    estados = "".join(
+        f'<button class="chip" type="button" data-filtro="estado" data-valor="{g}" '
+        f'aria-pressed="false">{html.escape(ETIQUETA_GRUPO[g])}</button>'
+        for g in ("abiertos", "sin_adjudicar", "resto")
+        if any(grupo_de(p) == g for p in puntos))
+    return f"""<div class="controles">
+<div class="fila">
+ <span class="buscador">
+  <input id="q" type="search" autocomplete="off" aria-label="Buscar entre las alertas"
+         placeholder="Buscar entidad, referencia, proveedor, modalidad…"></span>
+ <select id="orden" aria-label="Ordenar las alertas">
+  <option value="valor-desc">Mayor valor primero</option>
+  <option value="valor-asc">Menor valor primero</option>
+  <option value="cierre">Cierre más próximo</option>
+  <option value="entidad">Entidad (A–Z)</option>
+ </select>
+ <button class="chip limpiar" type="button" id="limpiar" hidden>Limpiar filtros</button>
+</div>
+<div class="chips">{chips}{estados}</div>
+<p class="conteo" id="conteo" role="status"></p>
+</div>"""
+
+
+def resumen(puntos):
+    """Las cuatro cifras de arriba y la distribución por tipo de alerta.
+
+    Sobre la suma de valores: es el tamaño de lo que se está mirando, y se dice
+    así en la propia página. Escribir «$X en riesgo» sería inventar un
+    detrimento que ningún dato de aquí sostiene, y es la frase con la que un
+    tablero honesto se convierte en un titular falso.
+    """
+    total = len(puntos)
+    entidades = len({str(p.get("entidad") or "") for p in puntos})
+    abiertos = sum(1 for p in puntos if grupo_de(p) == "abiertos")
+    suma = sum(float(p.get("valor") or 0) for p in puntos)
+
+    tipos = {}
+    for p in puntos:
+        for a in (p.get("alertas") or []):
+            tipos[str(a)] = tipos.get(str(a), 0) + 1
+    tope = max(tipos.values()) if tipos else 1
+    barras = "".join(
+        f'<button class="barra" type="button" data-filtro="tipo" data-valor="{clave(a)}" '
+        f'aria-pressed="false">'
+        f'<span class="et">{html.escape(a)}</span>'
+        f'<span class="riel"><span class="pista"><i style="width:{max(4, round(n * 100 / tope))}%"></i></span>'
+        f'<span class="c">{n}</span></span></button>'
+        for a, n in sorted(tipos.items(), key=lambda kv: (-kv[1], kv[0])))
+
+    metricas = [
+        ("m", total, "alertas de riesgo en esta corrida"),
+        ("m", entidades, "entidades contratantes observadas"),
+    ]
+    tarjetas = "".join(
+        f'<div class="{cls}"><span class="n">{val}</span><span class="l">{lbl}</span></div>'
+        for cls, val, lbl in metricas)
+    if abiertos:
+        tarjetas += (f'<div class="m acento"><span class="n">{abiertos}</span>'
+                     f'<span class="l">con el plazo de ofertas todavía abierto</span></div>')
+    if suma:
+        tarjetas += (f'<div class="m"><span class="n">{html.escape(compacto(suma))}</span>'
+                     f'<span class="l">suma de los valores publicados</span></div>')
+
+    nota = ('<p class="nota-metrica">La suma es el tamaño de lo que se observa, no un monto en '
+            'riesgo ni un detrimento: son los valores que las propias entidades publicaron en '
+            'SECOP para esos procesos.</p>') if suma else ""
+    grafico = f'<div class="grafico">{barras}</div>' if barras else ""
+    return f'<div class="metricas">{tarjetas}</div>{nota}{grafico}'
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--salida", default=None,
@@ -266,6 +790,7 @@ def main():
         generar_boletin(ruta_salida, tmp_md, tmp_json, args.titulo, args.repo)
         with open(tmp_md, encoding="utf-8") as fh:
             md = fh.read()
+        datos = leer_json(tmp_json)
 
         if not args.saltar_auditor:
             ok, detalle = revisar_escrito(tmp_md, args.repo, identidad_esperada)
@@ -278,22 +803,74 @@ def main():
                 print("avisos del auditor (se publica igual, revisar):", file=sys.stderr)
                 print(detalle, file=sys.stderr)
 
-        cuerpo = markdown_a_html(md)
+        prosa, marcados = partir_md(md)
+        cuerpo = markdown_a_html(prosa)
     finally:
         for t in (tmp_md, tmp_json):
             if os.path.exists(t):
                 os.remove(t)
+
+    puntos = datos.get("puntos") or []
+    if not isinstance(puntos, list):
+        print("el JSON del boletín no trae una lista de puntos", file=sys.stderr)
+        return 2
+    indices = {id(p): i + 1 for i, p in enumerate(puntos)}
+    anclas = extraer_anclas(cuerpo)
+
+    # Cada grupo entra donde `boletin.py` puso su sección, para que conserve el
+    # párrafo que explica por qué ese grupo importa. Lo que no tenga sección se
+    # añade al final con título propio: un punto que no se dibuja es un punto que
+    # desaparece sin avisar, y eso aquí es peor que una página fea.
+    escritas = 0
+    for grupo in ("abiertos", "sin_adjudicar", "resto"):
+        delgrupo = [p for p in puntos if grupo_de(p) == grupo]
+        marca = f"<!--PUNTOS:{grupo}-->"
+        if marca in cuerpo:
+            cuerpo = cuerpo.replace(marca, grilla(delgrupo, anclas, indices, grupo))
+            escritas += len(delgrupo)
+        elif delgrupo:
+            cuerpo += (f'\n<section class="seccion"><h2>{html.escape(ETIQUETA_GRUPO[grupo])}</h2>'
+                       f'{grilla(delgrupo, anclas, indices, grupo)}</section>')
+            escritas += len(delgrupo)
+            print(f"aviso: el boletín no trae sección para «{grupo}»; "
+                  f"sus {len(delgrupo)} alertas se añadieron al final", file=sys.stderr)
+    # Marcas de grupos vacíos que sí quedaron en la prosa.
+    for grupo in GRUPOS.values():
+        cuerpo = cuerpo.replace(f"<!--PUNTOS:{grupo}-->", "")
+
+    if escritas != len(puntos):
+        print(f"ABORTADO: el JSON trae {len(puntos)} alertas y la página dibujó {escritas}. "
+              "No se publica una página que pierde puntos en silencio.", file=sys.stderr)
+        return 4
 
     estado = leer_json(os.path.join(ruta_salida, "estado.json"))
     corrida = fecha_legible(estado.get("ultima_corrida"))
     generado = datetime.now(BOGOTA).strftime("%Y-%m-%d %H:%M")
 
     fallos = estado.get("fallos") or []
+    aviso = ""
     if fallos:
         detalle = ", ".join(html.escape(str(f)) for f in fallos[:8])
-        cuerpo = (f'<div class="aviso"><strong>Aviso: {len(fallos)} de las consultas falló en '
-                  f"esta corrida.</strong> Lo que no corrió no aparece abajo, y esa ausencia "
-                  f"no significa que no haya nada: {detalle}</div>\n") + cuerpo
+        aviso = (f'<div class="aviso"><strong>Aviso: {len(fallos)} de las consultas falló en '
+                 f"esta corrida.</strong> Lo que no corrió no aparece abajo, y esa ausencia "
+                 f"no significa que no haya nada: {detalle}</div>\n")
+
+    cabecera = (
+        '<header class="hero">'
+        '<p class="kicker">Datos abiertos del SECOP · Tolima</p>'
+        f'<p class="corrida">Datos de la corrida del <b>{html.escape(str(corrida))}</b> '
+        "(hora de Bogotá). Esta página se regenera con cada escaneo; si la fecha es vieja, "
+        "el escaneo falló.</p>"
+        "</header>\n" + aviso
+    )
+
+    # Las cifras y los filtros van **después** de la advertencia y antes de la primera
+    # sección de alertas. El orden importa: quien llega a la página lee que nada de
+    # esto afirma una irregularidad antes de ver un total de miles de millones. Al
+    # revés, la cifra es lo primero que se recuerda y lo primero que se cita mal.
+    panel = resumen(puntos) + controles(puntos)
+    corte = cuerpo.find("<h2")
+    cuerpo = (panel + cuerpo) if corte < 0 else (cuerpo[:corte] + panel + cuerpo[corte:])
 
     pie = ("Página generada automáticamente a partir de los datos abiertos de contratación "
            "publicados por las propias entidades en "
@@ -309,8 +886,7 @@ def main():
                 " y se corrige o se retira.")
 
     pagina = PAGINA.format(
-        titulo=args.titulo, css=CSS, cuerpo=cuerpo, pie=pie,
-        corrida=html.escape(str(corrida)),
+        titulo=args.titulo, css=CSS, js=JS, cabecera=cabecera, cuerpo=cuerpo, pie=pie,
         robots="index, follow" if args.indexable else "noindex, nofollow, noarchive")
 
     fugas = auditar(pagina, ruta_salida)
