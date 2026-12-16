@@ -179,10 +179,24 @@ html.js .barra:hover{background:var(--azul-claro)}
 .barra[aria-pressed="true"]{background:var(--azul-claro);border-color:var(--azul)}
 
 /* ---- controles ---- */
-.controles{display:none}
+/* Solo la fila de buscador y desplegables se queda pegada arriba. Las
+   pastillas de tipo, el aviso y el conteo bajan al flujo normal.
+   El motivo es duro: un elemento `sticky` mas alto que la ventana se clava y
+   la pagina deja de poder desplazarse como es debido. Con las pastillas
+   dentro, esta barra medi­a el 109% de la pantalla en un telefono de 390px y
+   el 127% en uno de 360: el scroll se cortaba. */
+.controles,.filtros-tipo{display:none}
 html.js .controles{display:block;position:sticky;top:0;z-index:20;
-  margin:2rem 0 1.2rem;padding:1rem 0 .9rem;background:var(--papel);
+  margin:2rem 0 0;padding:1rem 0 .9rem;background:var(--papel);
   border-bottom:2px solid var(--linea)}
+html.js .filtros-tipo{display:block;margin:0 0 1.2rem}
+/* Pantalla estrecha o baja: nada pegado. Por debajo de 40rem los tres
+   controles se apilan y la barra pasa de 112px a 347px, que en un telefono es
+   casi la mitad de lo que se ve; y en una ventana de menos de 704px de alto
+   pasa lo mismo aunque sea ancha. */
+@media (max-width:40rem),(max-height:44rem){
+ html.js .controles{position:static;border-bottom-width:1px}
+}
 .fila{display:flex;gap:.8rem;flex-wrap:wrap;align-items:flex-end}
 
 /* El buscador tiene que parecer un buscador antes de que nadie lea nada:
@@ -210,7 +224,7 @@ html.js .controles{display:block;position:sticky;top:0;z-index:20;
 select{height:3.1rem;padding:0 .8rem;font:inherit;font-size:1.02rem;
        border:2px solid #b9c3cd;border-radius:10px;background:var(--tarjeta);
        color:inherit;max-width:100%}
-.chips{display:flex;gap:.55rem;flex-wrap:wrap;margin:.9rem 0 0}
+.chips{display:flex;gap:.55rem;flex-wrap:wrap;margin:1rem 0 0}
 .chip{font:inherit;font-size:.98rem;line-height:1.3;padding:.55rem .95rem;cursor:pointer;
       min-height:var(--toque);border:2px solid var(--linea);border-radius:999px;
       background:var(--tarjeta);color:var(--suave);text-align:left}
@@ -993,6 +1007,8 @@ def controles(puntos, municipio_defecto):
  </select></label>
  <button class="chip limpiar" type="button" id="limpiar" hidden>Quitar todos los filtros</button>
 </div>
+</div>
+<div class="filtros-tipo">
 <div class="chips">{chips}{estados}</div>
 {aviso}
 <p class="conteo" id="conteo" role="status"></p>
