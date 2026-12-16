@@ -76,9 +76,9 @@ ENCABEZADO = """# {titulo}
 **{fecha}** · Barrido automático sobre los datos abiertos del SECOP
 
 Todos los datos provienen del portal oficial de datos abiertos del Estado colombiano,
-**datos.gov.co**, de los conjuntos *SECOP II — Procesos de Contratación* (`p6dx-8zbt`) y
-*SECOP II — Contratos Electrónicos* (`jbjy-vk9h`). Son de consulta libre, sin registro y sin
-clave. Cada alerta trae la consulta exacta que la reproduce.
+**datos.gov.co**, donde las propias entidades publican su contratación. Son de consulta libre,
+sin registro y sin clave. Cada alerta trae la consulta exacta que la reproduce; el detalle de
+qué conjuntos de datos se usan y cómo correr esa consulta está al final, en **Parte técnica**.
 
 > **Qué es una alerta de riesgo y qué no es.** Un riesgo es la **posibilidad** de que algo
 > ocurra. No es el hecho de que haya ocurrido. Las entidades públicas colombianas están
@@ -107,22 +107,16 @@ CIERRE = """
 
 ## Cómo verificar cualquier alerta
 
-Una alerta sin verificar no sirve para decidir nada, y verificarla es barato. Cada una trae su
-comando. No hace falta instalar nada más que Python 3:
+Una alerta sin verificar no sirve para decidir nada, y verificarla es barato. Hay dos caminos y
+el segundo es el que de verdad resuelve.
 
-```bash
-git clone {repo} && cd centinela
-python3 -I socrata.py p6dx-8zbt "id_del_proceso='EL-ID-QUE-APARECE-ARRIBA'"
-```
+**El dato.** Cada alerta trae la consulta exacta que la reproduce contra el portal oficial, sin
+registro y sin clave. Está en la propia alerta y el procedimiento completo, en **Parte
+técnica**. Sirve para confirmar que la cifra es la que la entidad publicó, no para explicarla.
 
-Y el paso que de verdad resuelve: pedir a la entidad el documento que la sección anterior indica
-para ese tipo de alerta. Con ese documento la alerta se cierra —en un sentido o en el otro— y
-deja de ser una alerta.
-
-La herramienta que produjo este documento es software libre y el método está documentado. Si
-encuentras un error, o verificaste una alerta y resultó que todo estaba en orden, **repórtalo**:
-una alerta descartada con documentos vale tanto como una confirmada, y mejora la herramienta
-para todos.
+**El documento.** Pedir a la entidad el documento que la sección anterior indica para ese tipo
+de alerta. Con ese documento la alerta se cierra —en un sentido o en el otro— y deja de ser una
+alerta. Es información pública y cualquiera puede pedirla.
 
 ## Qué puede hacer quien lea esto
 
@@ -139,6 +133,62 @@ para todos.
   judiciales. Están inscritas en las personerías municipales.
 - **Los periodistas** cuentan con reserva de la fuente, que es inviolable por el artículo 74 de
   la Constitución.
+"""
+
+# Va al final y, en la página web, dentro de un botón plegado. No porque sea secundario —sin
+# esto la alerta no se puede comprobar— sino porque un identificador como `p6dx-8zbt` en el
+# primer párrafo le dice a un concejal que el documento no es para él. Aquí abajo, el que
+# quiera comprobar encuentra todo junto y explicado.
+TECNICA = """
+## Parte técnica
+
+**De dónde salen los datos.** De `datos.gov.co`, el portal de datos abiertos del Estado
+colombiano. Cada conjunto de datos tiene ahí un identificador corto y permanente de ocho
+caracteres —el formato de Socrata, la plataforma sobre la que corre el portal— que sirve para
+pedirlo por su API sin depender del nombre, que sí cambia con el tiempo. Los dos que usa este
+barrido son:
+
+- **`p6dx-8zbt`** — *SECOP II — Procesos de Contratación*: lo que la entidad publica al abrir
+  un proceso (presupuesto oficial, modalidad, fechas de publicación y cierre, ofertas
+  recibidas).
+- **`jbjy-vk9h`** — *SECOP II — Contratos Electrónicos*: los contratos ya firmados (valor,
+  proveedor, fechas).
+
+Son de consulta libre, sin registro y sin clave. Abriendo
+`https://www.datos.gov.co/resource/p6dx-8zbt.json` en cualquier navegador sale el mismo dato
+que ve este barrido.
+
+**Cómo reproducir una alerta.** Cada alerta trae su consulta. Abriendo el detalle técnico de la
+alerta aparece una línea como esta, que se copia y se corre con Python 3 y nada más:
+
+```bash
+python3 -I socrata.py p6dx-8zbt "id_del_proceso='EL-ID-QUE-APARECE-EN-LA-ALERTA'"
+```
+
+Devuelve el registro completo tal como la entidad lo reportó. Si no coincide con lo que dice
+la alerta, es un error de esta herramienta y conviene reportarlo.
+{repositorio}
+"""
+
+# Solo si hay repositorio de verdad. Publicar `git clone <URL-DEL-REPOSITORIO>` en una página
+# abierta es peor que no decir nada: delata que el texto se publicó sin leerlo.
+REPOSITORIO = """
+**El código.** La herramienta que produjo este documento es software libre y el método está
+documentado. Se puede revisar, correr y mejorar:
+
+```bash
+git clone {repo} && cd centinela
+```
+
+Si encuentras un error, o verificaste una alerta y resultó que todo estaba en orden,
+**repórtalo** ahí: una alerta descartada con documentos vale tanto como una confirmada, y
+mejora la herramienta para todos.
+"""
+
+SIN_REPOSITORIO = """
+**El código.** La herramienta que produjo este documento es software libre y el método está
+documentado. Si encuentras un error, o verificaste una alerta y resultó que todo estaba en
+orden, **repórtalo**: una alerta descartada con documentos vale tanto como una confirmada.
 """
 
 
@@ -592,7 +642,11 @@ def main():
     if glos:
         partes.append(glos)
 
-    partes.append(CIERRE.format(repo=a.repo))
+    partes.append(CIERRE)
+    repo = str(a.repo or "").strip()
+    hay_repo = bool(repo) and not repo.startswith("<")
+    partes.append(TECNICA.format(
+        repositorio=REPOSITORIO.format(repo=repo) if hay_repo else SIN_REPOSITORIO))
     texto = "\n".join(partes)
 
     if a.json_destino:

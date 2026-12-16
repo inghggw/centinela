@@ -204,6 +204,20 @@ select{padding:.55rem .6rem;font:inherit;font-size:.9rem;border:1px solid var(--
 .t-pie{margin-top:auto;padding-top:.6rem;border-top:1px solid var(--linea);
        display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;font-size:.85rem}
 .t-pie a{font-weight:550}
+/* ---- parte técnica plegada ---- */
+details.tecnica{margin:2.8rem 0 0;border:1px solid var(--linea);border-radius:var(--radio);
+                background:var(--tarjeta);padding:0 1.1rem}
+details.tecnica>summary{cursor:pointer;list-style:none;padding:.95rem 0;font-weight:600;
+                        display:flex;align-items:center;gap:.55rem}
+details.tecnica>summary::-webkit-details-marker{display:none}
+details.tecnica>summary::before{content:"›";display:inline-block;font-size:1.25rem;
+                                line-height:1;color:var(--azul);transition:transform .15s}
+details.tecnica[open]>summary::before{transform:rotate(90deg)}
+details.tecnica>summary small{display:block;font-weight:400;font-size:.82rem;color:var(--suave)}
+details.tecnica>summary:hover{color:var(--azul)}
+details.tecnica h2{margin-top:0;border:0;padding:0;font-size:1rem}
+details.tecnica>*:last-child{padding-bottom:1rem}
+
 details.repro{width:100%;margin:.2rem 0 0}
 details.repro summary{cursor:pointer;font-size:.82rem;color:var(--suave)}
 details.repro summary:hover{color:var(--azul)}
@@ -571,6 +585,26 @@ def extraer_anclas(cuerpo):
     return mapa
 
 
+def plegar_tecnica(cuerpo):
+    """Mete la sección «Parte técnica» dentro de un botón que se abre.
+
+    Es la última sección del boletín, así que se envuelve desde su `<h2>` hasta
+    el final. Si algún día deja de ser la última, esto no la encuentra y la
+    página se publica igual con la sección abierta: perder el plegado es un
+    defecto cosmético, no publicar la forma de comprobar una alerta sí sería
+    grave.
+    """
+    marca = re.search(r'<h2\b[^>]*>\s*Parte\s+técnica\s*</h2>', cuerpo)
+    if not marca:
+        return cuerpo, False
+    return (cuerpo[:marca.start()]
+            + '<details class="tecnica" id="parte-tecnica"><summary>Parte técnica'
+              '<small>De dónde salen los datos, qué son esos códigos y cómo reproducir '
+              'una alerta por tu cuenta</small></summary>\n'
+            + cuerpo[marca.end():]
+            + '\n</details>'), True
+
+
 def grupo_de(punto):
     if punto.get("dias_habiles_para_el_cierre") is not None:
         return "abiertos"
@@ -871,6 +905,11 @@ def main():
     panel = resumen(puntos) + controles(puntos)
     corte = cuerpo.find("<h2")
     cuerpo = (panel + cuerpo) if corte < 0 else (cuerpo[:corte] + panel + cuerpo[corte:])
+
+    cuerpo, plegada = plegar_tecnica(cuerpo)
+    if not plegada:
+        print("aviso: no se encontró la sección «Parte técnica»; se publica sin plegar",
+              file=sys.stderr)
 
     pie = ("Página generada automáticamente a partir de los datos abiertos de contratación "
            "publicados por las propias entidades en "
