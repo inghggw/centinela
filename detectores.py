@@ -332,6 +332,56 @@ DETECTORES = [
         ),
         "clave": lambda f: f"C10|{f['nit_entidad']}|{f.get('referencia_del_contrato')}",
     },
+    {
+        "id": "C09",
+        "nombre": "Contratista con sanción reciente registrada que vuelve a contratar",
+        "severidad": "media",
+        "dataset": "jbjy-vk9h",
+        "hipotesis": (
+            "El contratista aparece en el registro oficial de multas y sanciones de "
+            "contratación con una decisión en firme dentro de los últimos años, y vuelve a "
+            "contratar con el Estado en el ámbito vigilado. Puede ser normal —una multa no "
+            "inhabilita por sí sola— o puede ser una inhabilidad que la entidad no verificó."
+        ),
+        "norma": (
+            "Las inhabilidades para contratar y su término están en la Ley 80 de 1993 art. 8, "
+            "con las adiciones de la Ley 1474 de 2011. Cuál aplica depende del tipo de "
+            "decisión: la declaratoria de caducidad y las sanciones disciplinarias "
+            "inhabilitan; una multa por incumplimiento, por sí sola, no. Verificar antes de "
+            "afirmar nada."
+        ),
+        "falsos_positivos": (
+            "ALTO. El cruce se hace por número de documento y el registro no dice si la "
+            "decisión genera inhabilidad ni por cuánto tiempo. Una multa pagada no impide "
+            "contratar, y el término de las que sí inhabilitan se extingue. Esto señala que "
+            "hay algo que mirar en el expediente, no que el contrato sea ilegal."
+        ),
+        "que_pedir": (
+            "La resolución de sanción con constancia de ejecutoria, y del proceso nuevo el "
+            "certificado de antecedentes fiscales y disciplinarios que la entidad verificó "
+            "antes de adjudicar."
+        ),
+        "competente": "Contraloría territorial y Procuraduría",
+        # Dos consultas: `preparar_c09` en centinela.py averigua primero qué
+        # documentos tienen sanción en firme dentro de la ventana, y esta
+        # compara contra esa lista. Por eso la plantilla usa una clave que no
+        # está en el archivo de ámbito.
+        "consulta": lambda a: dict(
+            select=(
+                "nombre_entidad,nit_entidad,proveedor_adjudicado,documento_proveedor,"
+                "count(*) AS contratos,sum(valor_del_contrato) AS valor_total"
+            ),
+            where=_f(
+                "{filtro_ambito} AND fecha_de_firma between '{desde}' and '{hasta}' "
+                "AND documento_proveedor in {docs_sancionados_sql}",
+                a,
+            ),
+            group="nombre_entidad,nit_entidad,proveedor_adjudicado,documento_proveedor",
+            order="valor_total DESC",
+            limit=a.get("limite", 60),
+        ),
+        "clave": lambda f: f"C09|{f['nit_entidad']}|{f['documento_proveedor']}",
+    },
 ]
 
 
@@ -339,6 +389,13 @@ DETECTORES = [
 # ejecutan: están aquí para que el siguiente que abra el proyecto sepa qué
 # falta y no los redescubra. Pasar uno a DETECTORES exige probarlo contra la
 # API y anotar sus falsos positivos reales.
+#
+# C09 salió de aquí el 16/12/2026. Verificación en vivo: 4n4q-k399 responde y
+# sigue vigente (firmeza más reciente, 13/12/2026), 176 sanciones en los
+# últimos cinco años sobre 118 contratistas distintos. El cruce da 19
+# coincidencias a escala nacional y **cero en Tolima 2026**: el criterio
+# funciona y en este ámbito no tiene nada que decir, que no es lo mismo que no
+# servir.
 PENDIENTES = {
     "C02": (
         "Adición superior al 50 % del valor inicial (Ley 80 de 1993 art. 40 parágrafo). "
@@ -359,11 +416,5 @@ PENDIENTES = {
         "Proveedor constituido poco antes de ganar un contrato grande. Cruzar "
         "documento_proveedor con qmzu-gj57 (Proveedores Registrados) o con RUES para "
         "obtener la fecha de matrícula."
-    ),
-    "C09": (
-        "Contratista sancionado que sigue contratando. Cruzar documento_proveedor con "
-        "4n4q-k399 (Multas y Sanciones SECOP I) y con el certificado de antecedentes de "
-        "la Procuraduría. Es el detector con la base legal más limpia: inhabilidad de la "
-        "Ley 80 de 1993 art. 8."
     ),
 }

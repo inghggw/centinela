@@ -58,6 +58,8 @@ def es_documento_empresa(doc):
 
 
 CAMPOS = [
+    ("ciudad_entidad", "Municipio"),
+    ("departamento_entidad", "Departamento"),
     ("modalidad_de_contratacion", "Modalidad"),
     ("tipo_de_contrato", "Tipo"),
     ("proveedor_adjudicado", "Proveedor"),
@@ -536,9 +538,15 @@ def registro(h):
             continue
         campos[etiq] = d[clave]
     url = d.get("urlproceso")
+    # Municipio y departamento se repiten arriba, fuera de `campos`, porque la
+    # página filtra por ellos y un filtro que lee una etiqueta traducida se
+    # rompe el día que alguien cambie la etiqueta. No hay exposición nueva: son
+    # los mismos valores que la lista blanca ya publicó ahí abajo.
     return {
         "entidad": d.get("nombre_entidad") or d.get("entidad"),
         "nit_entidad": d.get("nit_entidad"),
+        "municipio": campos.get("Municipio"),
+        "departamento": campos.get("Departamento"),
         "alertas": list(h.get("riesgos") or []),
         "referencia": (d.get("referencia_del_proceso") or d.get("referencia_del_contrato")
                        or d.get("id_del_proceso")),

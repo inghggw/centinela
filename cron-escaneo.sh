@@ -19,6 +19,9 @@ PUBLICO=${PUBLICO:-}
 PUBLICO_URL=${PUBLICO_URL:-}
 export CENTINELA_UA="${CENTINELA_UA:-}"
 export CONTACTO_PUBLICO="${CONTACTO_PUBLICO:-}"
+# Municipio preseleccionado en la vista publica. Solo se aplica si tiene
+# alertas en la corrida, y la pagina avisa de que esta filtrada.
+export MUNICIPIO_POR_DEFECTO="${MUNICIPIO_POR_DEFECTO:-}"
 export IDENTIDAD_ESPERADA="${IDENTIDAD_ESPERADA:-}"
 export REPO_PUBLICO="${REPO_PUBLICO:-}"
 

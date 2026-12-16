@@ -167,6 +167,15 @@ select{padding:.55rem .6rem;font:inherit;font-size:.9rem;border:1px solid var(--
 .chip:hover{border-color:var(--azul);color:var(--azul)}
 .chip[aria-pressed="true"]{background:var(--azul);border-color:var(--azul);color:#fff}
 .chip.limpiar{border-style:dashed}
+.sel{display:inline-flex;align-items:center;gap:.4rem;font-size:.82rem;color:var(--suave)}
+.sel select{font-size:.88rem}
+.filtro-activo{margin:.55rem 0 0;font-size:.85rem;background:var(--azul-claro);
+               border:1px solid #cfe0ee;border-radius:8px;padding:.5rem .7rem;color:#0a4e8c}
+.enlace{font:inherit;font-size:inherit;background:none;border:0;padding:0;cursor:pointer;
+        color:var(--azul);text-decoration:underline}
+@media (prefers-color-scheme:dark){
+ .filtro-activo{border-color:#2b4255;color:#9ecbf0}
+}
 .conteo{font-size:.84rem;color:var(--suave);margin:.55rem 0 0;font-variant-numeric:tabular-nums}
 
 /* ---- tarjetas ---- */
@@ -263,8 +272,26 @@ JS = """
   var q=doc.getElementById('q'), orden=doc.getElementById('orden'),
       conteo=doc.getElementById('conteo'),
       chips=[].slice.call(doc.querySelectorAll('[data-filtro]')),
-      limpiar=doc.getElementById('limpiar');
+      limpiar=doc.getElementById('limpiar'),
+      municipio=doc.getElementById('municipio'),
+      departamento=doc.getElementById('departamento'),
+      avisoFiltro=doc.getElementById('filtro-activo'),
+      verTodo=doc.getElementById('ver-todo');
   var tipos={}, estados={};
+
+  // Mismo criterio que el panel en Python: la cifra corta es para leerla de un
+  // vistazo, el valor exacto sigue en cada tarjeta.
+  function compacto(v){
+   var cortes=[[1e12,'billones'],[1e9,'mil millones'],[1e6,'millones']];
+   for(var i=0;i<cortes.length;i++){
+    if(v>=cortes[i][0]){
+     var n=(v/cortes[i][0]).toFixed(1).replace('.',',').replace(/,0$/,'');
+     return '$'+n+' '+cortes[i][1];
+    }
+   }
+   return '$'+Math.round(v).toLocaleString('es-CO');
+  }
+  function pon(id,txt){ var e=doc.getElementById(id); if(e) e.textContent=txt; }
 
   function normaliza(s){
    return (s||'').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'');
@@ -274,7 +301,9 @@ JS = """
   }
   function aplicar(){
    var texto=normaliza(q.value).trim().split(/\\s+/).filter(Boolean),
-       t=activos(tipos), e=activos(estados), visibles=0;
+       t=activos(tipos), e=activos(estados), visibles=0,
+       mun=municipio?municipio.value:'', dep=departamento?departamento.value:'',
+       ents={}, abiertas=0, suma=0;
    tarjetas.forEach(function(c){
     var busca=c.getAttribute('data-busca'),
         mis=c.getAttribute('data-alertas').split('|'),
@@ -282,9 +311,41 @@ JS = """
     if(texto.length) ok=texto.every(function(w){ return busca.indexOf(w)>=0; });
     if(ok&&t.length) ok=t.some(function(x){ return mis.indexOf(x)>=0; });
     if(ok&&e.length) ok=e.indexOf(est)>=0;
+    if(ok&&mun) ok=(c.getAttribute('data-municipio')===mun);
+    if(ok&&dep) ok=(c.getAttribute('data-departamento')===dep);
     c.hidden=!ok;
-    if(ok) visibles++;
+    if(ok){
+     visibles++;
+     ents[c.getAttribute('data-entidad')]=1;
+     if(est==='abiertos') abiertas++;
+     suma+=parseFloat(c.getAttribute('data-valor'))||0;
+    }
    });
+   // Las barras cuentan lo mismo que la lista. Si se quedaran con el total de
+   // la corrida mientras el panel dice otra cosa, el lector tiene que adivinar
+   // cual de las dos cifras responde a lo que acaba de filtrar.
+   var porTipo={};
+   tarjetas.forEach(function(c){
+    if(c.hidden) return;
+    c.getAttribute('data-alertas').split('|').forEach(function(x){
+     if(x) porTipo[x]=(porTipo[x]||0)+1;
+    });
+   });
+   var tope=0;
+   for(var k in porTipo){ if(porTipo[k]>tope) tope=porTipo[k]; }
+   [].forEach.call(doc.querySelectorAll('.barra'), function(b){
+    var n=porTipo[b.getAttribute('data-valor')]||0,
+        c=b.querySelector('.c'), i=b.querySelector('.pista i');
+    if(c) c.textContent=n;
+    if(i) i.style.width = (tope ? Math.max(n?4:0, Math.round(n*100/tope)) : 0)+'%';
+   });
+   pon('m-alertas', visibles);
+   pon('m-entidades', Object.keys(ents).length);
+   pon('m-abiertos', abiertas);
+   pon('m-suma', suma?compacto(suma):'$0');
+   var caja=doc.getElementById('m-abiertos-caja');
+   if(caja) caja.hidden=(abiertas===0);
+   if(avisoFiltro) avisoFiltro.hidden=!(mun && mun===avisoFiltro.getAttribute('data-defecto'));
    // Una sección sin tarjetas visibles se oculta entera, con su título y su
    // párrafo: dejar el encabezado solo hace creer que el filtro no corrió.
    [].forEach.call(doc.querySelectorAll('.grilla'), function(g){
@@ -297,7 +358,7 @@ JS = """
    });
    conteo.textContent = visibles===tarjetas.length
     ? visibles+' alertas'
-    : visibles+' de '+tarjetas.length+' alertas';
+    : visibles+' de '+tarjetas.length+' alertas en la corrida';
    limpiar.hidden = (visibles===tarjetas.length && !q.value);
   }
   function ordenar(){
@@ -335,9 +396,18 @@ JS = """
   });
   q.addEventListener('input', aplicar);
   orden.addEventListener('change', function(){ ordenar(); aplicar(); });
+  if(municipio) municipio.addEventListener('change', aplicar);
+  if(departamento) departamento.addEventListener('change', aplicar);
+  if(verTodo) verTodo.addEventListener('click', function(){
+   if(municipio) municipio.value='';
+   if(departamento) departamento.value='';
+   aplicar();
+  });
   limpiar.addEventListener('click', function(){
    q.value='';
    tipos={}; estados={};
+   if(municipio) municipio.value='';
+   if(departamento) departamento.value='';
    [].forEach.call(doc.querySelectorAll('[data-filtro]'), function(o){
     o.setAttribute('aria-pressed','false');
    });
@@ -605,6 +675,26 @@ def plegar_tecnica(cuerpo):
             + '\n</details>'), True
 
 
+SIN_MUNICIPIO = "Sin municipio reportado"
+SIN_DEPARTAMENTO = "Sin departamento reportado"
+
+
+def municipio_de(punto):
+    """Nunca cadena vacía.
+
+    Una parte de las entidades no tiene municipio en SECOP. Si esas alertas se
+    quedaran sin etiqueta, cualquier filtro las haría desaparecer sin decirlo, y
+    el lector creería que en su municipio no hay nada cuando lo que pasa es que
+    el dato no se reportó. Van a un grupo con nombre propio, visible en el
+    desplegable.
+    """
+    return str(punto.get("municipio") or "").strip() or SIN_MUNICIPIO
+
+
+def departamento_de(punto):
+    return str(punto.get("departamento") or "").strip() or SIN_DEPARTAMENTO
+
+
 def grupo_de(punto):
     if punto.get("dias_habiles_para_el_cierre") is not None:
         return "abiertos"
@@ -627,6 +717,8 @@ def tarjeta(punto, indice, anclas):
          f'  data-valor="{float(punto.get("valor") or 0)}"',
          f'  data-dias="{"" if dias is None else int(dias)}"',
          f'  data-estado="{grupo}"',
+         f'  data-municipio="{html.escape(municipio_de(punto))}"',
+         f'  data-departamento="{html.escape(departamento_de(punto))}"',
          f'  data-alertas="{html.escape("|".join(clave(a) for a in alertas))}"']
     # El buscador compara contra lo mismo que la tarjeta enseña, nada más: si un
     # dato no está visible, tampoco se puede encontrar escribiéndolo.
@@ -697,7 +789,32 @@ def grilla(puntos, anclas, indices, grupo):
     return f'<div class="grilla" data-grupo="{grupo}">\n{tarjetas}\n</div>'
 
 
-def controles(puntos):
+def opciones_geo(puntos, leer, por_defecto):
+    """-> (html de <option>, valor realmente preseleccionado).
+
+    El valor por defecto solo se preselecciona si existe en esta corrida. Abrir
+    la página filtrada por un municipio que hoy no tiene alertas la deja en
+    blanco, y una página en blanco se lee como «aquí no pasa nada» o como
+    «esto está roto». Ninguna de las dos es cierta.
+    """
+    cuenta = {}
+    for p in puntos:
+        v = leer(p)
+        cuenta[v] = cuenta.get(v, 0) + 1
+    # El grupo sin dato va al final aunque sea grande: no es un lugar.
+    sin_dato = {SIN_MUNICIPIO, SIN_DEPARTAMENTO}
+    orden = sorted((v for v in cuenta if v not in sin_dato), key=lambda s: s.lower())
+    orden += [v for v in (SIN_MUNICIPIO, SIN_DEPARTAMENTO) if v in cuenta]
+    elegido = por_defecto if por_defecto in cuenta else ""
+    opts = [f'<option value=""{"" if elegido else " selected"}>Todos ({len(puntos)})</option>']
+    for v in orden:
+        sel = " selected" if v == elegido else ""
+        opts.append(f'<option value="{html.escape(v)}"{sel}>'
+                    f'{html.escape(v)} ({cuenta[v]})</option>')
+    return "".join(opts), elegido
+
+
+def controles(puntos, municipio_defecto):
     """Buscador, filtros y orden. Sin JavaScript no se muestran y no estorban."""
     tipos = {}
     for p in puntos:
@@ -713,11 +830,26 @@ def controles(puntos):
         f'aria-pressed="false">{html.escape(ETIQUETA_GRUPO[g])}</button>'
         for g in ("abiertos", "sin_adjudicar", "resto")
         if any(grupo_de(p) == g for p in puntos))
+    op_mun, mun_elegido = opciones_geo(puntos, municipio_de, municipio_defecto)
+    op_dep, _ = opciones_geo(puntos, departamento_de, "")
+    deptos = {departamento_de(p) for p in puntos} - {SIN_DEPARTAMENTO}
+    # Un desplegable con una sola opción no es un filtro, es ruido. El de
+    # departamento aparece cuando el ámbito abarca más de uno de verdad; que
+    # algunas entidades no reporten departamento no es un segundo departamento.
+    sel_dep = (f'<label class="sel">Departamento'
+               f'<select id="departamento">{op_dep}</select></label>') if len(deptos) > 1 else ""
+    aviso = (f'<p class="filtro-activo" id="filtro-activo" hidden '
+             f'data-defecto="{html.escape(mun_elegido)}">Mostrando solo '
+             f'<b>{html.escape(mun_elegido)}</b>, que es donde nació el proyecto. '
+             f'<button type="button" class="enlace" id="ver-todo">Ver todas las '
+             f'alertas de la corrida →</button></p>') if mun_elegido else ""
     return f"""<div class="controles">
 <div class="fila">
  <span class="buscador">
   <input id="q" type="search" autocomplete="off" aria-label="Buscar entre las alertas"
          placeholder="Buscar entidad, referencia, proveedor, modalidad…"></span>
+ <label class="sel">Municipio<select id="municipio">{op_mun}</select></label>
+ {sel_dep}
  <select id="orden" aria-label="Ordenar las alertas">
   <option value="valor-desc">Mayor valor primero</option>
   <option value="valor-asc">Menor valor primero</option>
@@ -727,6 +859,7 @@ def controles(puntos):
  <button class="chip limpiar" type="button" id="limpiar" hidden>Limpiar filtros</button>
 </div>
 <div class="chips">{chips}{estados}</div>
+{aviso}
 <p class="conteo" id="conteo" role="status"></p>
 </div>"""
 
@@ -757,18 +890,23 @@ def resumen(puntos):
         f'<span class="c">{n}</span></span></button>'
         for a, n in sorted(tipos.items(), key=lambda kv: (-kv[1], kv[0])))
 
+    # Las cifras llevan id porque se recalculan al filtrar. Un panel que dice
+    # 20 mientras la lista enseña 2 obliga al lector a decidir a cuál creerle.
     metricas = [
-        ("m", total, "alertas de riesgo en esta corrida"),
-        ("m", entidades, "entidades contratantes observadas"),
+        ("m", "m-alertas", total, "alertas de riesgo"),
+        ("m", "m-entidades", entidades, "entidades contratantes"),
     ]
     tarjetas = "".join(
-        f'<div class="{cls}"><span class="n">{val}</span><span class="l">{lbl}</span></div>'
-        for cls, val, lbl in metricas)
+        f'<div class="{cls}"><span class="n" id="{ident}">{val}</span>'
+        f'<span class="l">{lbl}</span></div>'
+        for cls, ident, val, lbl in metricas)
     if abiertos:
-        tarjetas += (f'<div class="m acento"><span class="n">{abiertos}</span>'
+        tarjetas += (f'<div class="m acento" id="m-abiertos-caja">'
+                     f'<span class="n" id="m-abiertos">{abiertos}</span>'
                      f'<span class="l">con el plazo de ofertas todavía abierto</span></div>')
     if suma:
-        tarjetas += (f'<div class="m"><span class="n">{html.escape(compacto(suma))}</span>'
+        tarjetas += (f'<div class="m"><span class="n" id="m-suma">'
+                     f'{html.escape(compacto(suma))}</span>'
                      f'<span class="l">suma de los valores publicados</span></div>')
 
     nota = ('<p class="nota-metrica">La suma es el tamaño de lo que se observa, no un monto en '
@@ -788,6 +926,10 @@ def main():
     ap.add_argument("--repo", default=os.environ.get("REPO_PUBLICO", "").strip() or None)
     ap.add_argument("--contacto", default=os.environ.get("CONTACTO_PUBLICO", "").strip(),
                     help="correo para derecho de réplica; sin él no se ofrece corrección")
+    ap.add_argument("--municipio", default=os.environ.get("MUNICIPIO_POR_DEFECTO", "").strip(),
+                    help="municipio preseleccionado al abrir la página. Solo se aplica si "
+                         "tiene alertas en esta corrida, y la página avisa de que está "
+                         "filtrada con un enlace para ver todo. Vacío = sin preselección.")
     ap.add_argument("--indexable", action="store_true",
                     help="permitir que los buscadores indexen la página (por omisión, no)")
     ap.add_argument("--identidad-esperada", default=os.environ.get("IDENTIDAD_ESPERADA", ""),
@@ -902,7 +1044,7 @@ def main():
     # sección de alertas. El orden importa: quien llega a la página lee que nada de
     # esto afirma una irregularidad antes de ver un total de miles de millones. Al
     # revés, la cifra es lo primero que se recuerda y lo primero que se cita mal.
-    panel = resumen(puntos) + controles(puntos)
+    panel = resumen(puntos) + controles(puntos, args.municipio)
     corte = cuerpo.find("<h2")
     cuerpo = (panel + cuerpo) if corte < 0 else (cuerpo[:corte] + panel + cuerpo[corte:])
 

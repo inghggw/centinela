@@ -135,9 +135,112 @@ def enriquecer_c01(hallazgo, ambito):
 ENRIQUECEDORES = {"C01": enriquecer_c01}
 
 
+# ------------------------------------------------------------- preparadores
+# Un preparador corre ANTES del detector y devuelve claves que su plantilla de
+# consulta necesita. Existe porque hay criterios que no son una consulta sino
+# dos: primero se averigua contra qué lista comparar, y luego se compara.
+
+def preparar_c09(ambito):
+    """Documentos con multa o sanción en firme dentro de la ventana vigilada.
+
+    La ventana importa tanto como la lista. Una multa de 2014 no dice nada sobre
+    un contrato de 2026: las inhabilidades de la Ley 80 art. 8 tienen término y
+    se extinguen. Un detector sin ventana convertiría cualquier sanción vieja en
+    una alerta permanente contra el mismo contratista, que es difamación con
+    datos públicos.
+
+    Devuelve None si no hay ninguno. Un detector cuyo insumo vino vacío no debe
+    correr: `documento_proveedor IN ()` es un error de sintaxis, y una lista a
+    medias daría un resultado parcial con aspecto de completo.
+    """
+    anios = int(ambito.get("anios_sancion", 5))
+    desde = (ahora() - timedelta(days=365 * anios)).strftime("%Y-%m-%dT00:00:00")
+    filas, meta = socrata.consultar("4n4q-k399", socrata.soql(
+        select="documento_contratista,fecha_de_firmeza",
+        where=f"fecha_de_firmeza >= '{desde}'",
+        order="fecha_de_firmeza DESC",
+        limit=5000,
+    ))
+    docs, orden = set(), []
+    for f in filas:
+        d = str(f.get("documento_contratista") or "").strip()
+        if d.isdigit() and d not in docs:
+            docs.add(d)
+            orden.append(d)
+    if not orden:
+        return None
+    # El `IN (...)` viaja en la URL. Si algún día hay miles de sancionados, se
+    # cortan los más antiguos y se deja dicho, en vez de fallar la consulta
+    # entera o, peor, devolver menos sin avisar.
+    tope = 1200
+    recortados = max(0, len(orden) - tope)
+    orden = orden[:tope]
+    return {
+        "docs_sancionados_sql": "(" + ",".join(f"'{d}'" for d in orden) + ")",
+        "_c09_sancionados": len(orden),
+        "_c09_recortados": recortados,
+        "_c09_desde": desde,
+        "_c09_evidencia": meta,
+    }
+
+
+PREPARADORES = {"C09": preparar_c09}
+
+
+def mapa_geografico(ambito):
+    """NIT de entidad -> (municipio, departamento), según el propio SECOP.
+
+    Sale del dataset de procesos, que trae `ciudad_entidad`: la sede de la
+    entidad. El de contratos solo trae `ciudad`, que es la del contrato y en
+    una parte de las filas viene 'No Definido'. Se toma la más frecuente por
+    NIT porque una entidad puede publicar procesos con sedes distintas y lo que
+    se quiere etiquetar es dónde está la entidad, no dónde cayó un contrato.
+
+    Una sola consulta por corrida. Si falla, los hallazgos se quedan sin
+    municipio y la página lo dice; no se inventa una ubicación.
+    """
+    filas, _ = socrata.consultar("p6dx-8zbt", socrata.soql(
+        select="nit_entidad,ciudad_entidad,departamento_entidad,count(*) AS n",
+        where=ambito["filtro_ambito_procesos"],
+        group="nit_entidad,ciudad_entidad,departamento_entidad",
+        order="n DESC",
+        limit=5000,
+    ))
+    mapa = {}
+    for f in filas:
+        nit = str(f.get("nit_entidad") or "").strip()
+        ciudad = str(f.get("ciudad_entidad") or "").strip()
+        depto = str(f.get("departamento_entidad") or "").strip()
+        if not nit or nit in mapa or ciudad in ("", "No Definido"):
+            continue
+        mapa[nit] = (ciudad, depto)
+    return mapa
+
+
+def ubicar(hallazgos, mapa):
+    """Pega municipio y departamento a cada hallazgo que no los traiga."""
+    puestos = 0
+    for h in hallazgos:
+        d = h["datos"]
+        if d.get("ciudad_entidad"):
+            continue
+        ubic = mapa.get(str(d.get("nit_entidad") or "").strip())
+        if not ubic:
+            continue
+        d["ciudad_entidad"], d["departamento_entidad"] = ubic
+        puestos += 1
+    return puestos
+
+
 # -------------------------------------------------------------------- motor
 
 def correr_detector(det, ambito):
+    preparar = PREPARADORES.get(det["id"])
+    if preparar:
+        extra = preparar(ambito)
+        if extra is None:
+            raise RuntimeError("el preparador no devolvió insumos; detector omitido")
+        ambito = {**ambito, **extra}
     params = socrata.soql(**det["consulta"](ambito))
 
     # Entidades fuera de alcance por conflicto de interés. Denunciar a una entidad
@@ -185,7 +288,10 @@ def correr_detector(det, ambito):
                 enr(h, ambito)
             except Exception as e:  # noqa: BLE001
                 h["nota"] = f"enriquecimiento falló: {e}"
-    return hallazgos, crudas
+    # El límite se devuelve resuelto. Volver a construir la consulta fuera de
+    # aquí para leerlo rompe cualquier detector con preparador, porque su
+    # plantilla necesita claves que solo existen dentro de esta función.
+    return hallazgos, crudas, int(params.get("$limit") or 10**9)
 
 
 def valor(h):
@@ -414,16 +520,28 @@ def main():
         if det["id"] not in pedidos:
             continue
         try:
-            hs, crudas = correr_detector(det, ambito)
+            hs, crudas, limite = correr_detector(det, ambito)
             hallazgos.extend(hs)
             # El detector devolvió justo el límite: casi seguro hay más y el
             # informe estaría mintiendo por omisión si no lo dice.
-            if crudas >= det["consulta"](ambito).get("limit", 10**9):
+            if crudas >= limite:
                 truncados.append(det["id"])
             print(f"  {det['id']}: {len(hs)} indicios", file=sys.stderr)
         except Exception as e:  # noqa: BLE001
             fallos.append(f"{det['id']}: {e}")
             print(f"  {det['id']}: FALLÓ — {e}", file=sys.stderr)
+
+    # La ubicación va antes de congelar los expedientes: un expediente sin
+    # municipio no se puede filtrar después sin volver a consultar la API, y el
+    # expediente es justamente lo que se guarda para no depender de ella.
+    try:
+        mapa = mapa_geografico(ambito)
+        puestos = ubicar(hallazgos, mapa)
+        print(f"  geografia: {len(mapa)} entidades ubicadas, {puestos} hallazgos "
+              "etiquetados", file=sys.stderr)
+    except Exception as e:  # noqa: BLE001
+        fallos.append(f"geografia: {e}")
+        print(f"  geografia: FALLÓ — {e}", file=sys.stderr)
 
     cruces, ranking = cruzar(hallazgos)
     nuevos = {h["clave"] for h in hallazgos} - vistos
