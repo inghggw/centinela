@@ -175,16 +175,17 @@ la alerta, es un error de esta herramienta y conviene reportarlo.
 # Solo si hay repositorio de verdad. Publicar `git clone <URL-DEL-REPOSITORIO>` en una página
 # abierta es peor que no decir nada: delata que el texto se publicó sin leerlo.
 REPOSITORIO = """
-**El código.** La herramienta que produjo este documento es software libre y el método está
-documentado. Se puede revisar, correr y mejorar:
+**El código.** La herramienta que produjo este documento es software libre, con licencia MIT, y
+el método está documentado. Cualquiera puede revisarla, correrla sobre su propio municipio o
+departamento, y mejorarla: <{repo}>
 
 ```bash
 git clone {repo} && cd centinela
 ```
 
 Si encuentras un error, o verificaste una alerta y resultó que todo estaba en orden,
-**repórtalo** ahí: una alerta descartada con documentos vale tanto como una confirmada, y
-mejora la herramienta para todos.
+**repórtalo en [las incidencias del repositorio]({repo}/issues)**: una alerta descartada con
+documentos vale tanto como una confirmada, y mejora la herramienta para todos.
 """
 
 SIN_REPOSITORIO = """

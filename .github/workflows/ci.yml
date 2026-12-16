@@ -1,0 +1,72 @@
+name: CI
+
+# Centinela no tiene suite de pruebas todavia y este workflow no finge que la
+# tenga. Comprueba lo que de verdad puede romper a quien clone el repo: que
+# todo compile en las versiones de Python que se van a encontrar, que los
+# programas arranquen, y que los detectores declaren los campos que el propio
+# CONTRIBUTING.md exige. Nada de esto toca la red ni datos reales.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  comprobar:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.9", "3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Compilar todo
+        run: python -m compileall -q .
+
+      - name: Los programas arrancan
+        run: |
+          set -e
+          for p in centinela.py boletin.py tablero_publico.py tablero_web.py \
+                   socrata.py feed.py distribuir.py seguimiento.py \
+                   anonimizar.py revisar-escrito.py revisar-repo.py; do
+            echo "--- $p"
+            python -I "$p" --help > /dev/null
+          done
+
+      - name: Cada detector declara lo que CONTRIBUTING exige
+        run: |
+          python -I - <<'PY'
+          import sys
+          sys.path.insert(0, ".")
+          from detectores import DETECTORES, PENDIENTES
+
+          OBLIGATORIOS = ("id", "nombre", "severidad", "dataset", "hipotesis", "norma",
+                          "falsos_positivos", "que_pedir", "competente", "consulta", "clave")
+          fallos = []
+          vistos = set()
+          for d in DETECTORES:
+              ident = d.get("id", "(sin id)")
+              for campo in OBLIGATORIOS:
+                  if not d.get(campo):
+                      fallos.append(f"{ident}: falta {campo}")
+              if ident in vistos:
+                  fallos.append(f"{ident}: id repetido")
+              vistos.add(ident)
+              if ident in PENDIENTES:
+                  fallos.append(f"{ident}: activo y en PENDIENTES a la vez")
+
+          print(f"{len(DETECTORES)} detectores activos: {sorted(vistos)}")
+          print(f"{len(PENDIENTES)} pendientes: {sorted(PENDIENTES)}")
+          if fallos:
+              print("\n".join(fallos))
+              raise SystemExit(1)
+          PY
